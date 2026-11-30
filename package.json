@@ -33,13 +33,13 @@
     "typescript": "5.9.3",
     "vitest": "3.2.4"
   },
-  "homepage": "https://github.com/ORG/pilot#readme",
+  "homepage": "https://github.com/xreacherhq/pilot#readme",
   "bugs": {
-    "url": "https://github.com/ORG/pilot/issues"
+    "url": "https://github.com/xreacherhq/pilot/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ORG/pilot.git"
+    "url": "git+https://github.com/xreacherhq/pilot.git"
   },
   "keywords": [
     "agent",
