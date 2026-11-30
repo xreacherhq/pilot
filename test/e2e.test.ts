@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -79,4 +79,12 @@ describe("xr -p, logged in, against a fake cloud", () => {
     expect(out.code).toBe(0);
     expect(turns).toEqual([{ message: "Import leads.csv", bridge: { cwd: expect.stringContaining("proj"), os: process.platform, tools: ["ls", "read", "write", "edit", "bash", "aliasmode"] } }]);
   }, 60_000);
+});
+
+describe("xr --version", () => {
+  it("prints this package's version, not Pi's", () => {
+    const main = join(__dirname, "..", "dist", "cli", "main.js");
+    const pkg = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8"));
+    expect(execFileSync(process.execPath, [main, "--version"], { encoding: "utf8" }).trim()).toBe(pkg.version);
+  });
 });

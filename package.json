@@ -1,7 +1,7 @@
 {
-  "name": "@xreacher/pilot",
+  "name": "@SCOPE/pilot",
   "version": "0.1.0",
-  "description": "Xreacher Pilot: an open-source agent for outbound, in your terminal. Built on Pi.",
+  "description": "Open-source Claude Code for outbound and lead gen, in your terminal. Built on Pi. Not affiliated with Anthropic.",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -18,8 +18,8 @@
     "node": ">=22.19"
   },
   "scripts": {
-    "build": "tsc -p .",
-    "test": "tsc -p . && vitest run --dir test",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p .",
+    "test": "npm run build && vitest run --dir test",
     "typecheck": "tsc -p . --noEmit",
     "secrets": "sh scripts/secret-scan.sh",
     "prepublishOnly": "npm test && npm run secrets"
@@ -33,9 +33,13 @@
     "typescript": "5.9.3",
     "vitest": "3.2.4"
   },
+  "homepage": "https://github.com/ORG/pilot#readme",
+  "bugs": {
+    "url": "https://github.com/ORG/pilot/issues"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/xreacher/pilot"
+    "url": "git+https://github.com/ORG/pilot.git"
   },
   "keywords": [
     "agent",
@@ -43,5 +47,8 @@
     "lead-generation",
     "cli",
     "pi"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

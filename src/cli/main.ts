@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { clearAuth, configDir, defaultHost, readAuth } from "./auth.js";
@@ -15,6 +16,7 @@ const HELP = `Xreacher Pilot: an agent for outbound, in your terminal.
   xr login         sign in with your Xreacher account (free)
   xr logout        forget the login on this computer
   xr whoami        who is signed in
+  xr --version     this version
   xr --help        this help, then Pi's own options below
 
 Not affiliated with Anthropic.`;
@@ -28,7 +30,10 @@ if (major < 22 || (major === 22 && minor < 19)) {
 const args = process.argv.slice(2);
 const cmd = args[0];
 
-if (cmd === "login") {
+if (cmd === "--version" || cmd === "-v") {
+  const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  console.log(pkg.version);
+} else if (cmd === "login") {
   try {
     const auth = await login(defaultHost());
     console.log(`Signed in as ${auth.email || "you"}. Run xr to start.`);
