@@ -66,6 +66,8 @@ export class CloudDriver {
       if (w.kind === "confirm")
         return this.start({ approval: { id: w.approvalId, decision: text === "approved" ? "approved" : "rejected" } });
     }
+    // A tool result nothing waits on (its stream is gone): never send the user's message again.
+    if (last?.role === "toolResult") return none();
     const user = [...context.messages].reverse().find((m: any) => m.role === "user") as any;
     return this.start({ message: textOf(user?.content).trim() });
   }

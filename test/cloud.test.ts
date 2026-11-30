@@ -139,6 +139,21 @@ describe("the cloud as Pi's model", () => {
     expect(second.message.stopReason).toBe("stop");
   });
 
+  it("never sends the user's message again for a result whose stream is gone", async () => {
+    const cloud = fakeCloud([
+      async function* () {
+        yield { type: "bridge", id: "b1", tool: "ls", args: {} };
+      },
+    ]);
+    const driver = new CloudDriver(cloud.api, undefined);
+    const stream = cloudStream(driver);
+    const first = await run(stream, [user("List files")]);
+    driver.close(); // Esc while the tool ran
+    const second = await run(stream, [user("List files"), first.message, toolResult("xr_b1", "a.csv")]);
+    expect(cloud.turns).toHaveLength(1);
+    expect(second.message.stopReason).toBe("stop");
+  });
+
   it("reports a cloud that can't be reached as an error", async () => {
     const api = { turn: async () => Promise.reject(new Error("Your login expired. Run xr login.")) } as unknown as CloudApi;
     const { message } = await run(cloudStream(new CloudDriver(api, undefined)), [user("Hi")]);
