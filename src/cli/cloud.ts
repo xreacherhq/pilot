@@ -199,7 +199,11 @@ export function cloudStream(driver: CloudDriver) {
       } catch (error) {
         driver.close();
         output.stopReason = options?.signal?.aborted ? "aborted" : "error";
-        output.errorMessage = error instanceof Error ? error.message : String(error);
+        const said = error instanceof Error ? error.message : String(error);
+        // The stream broke mid-turn (undici's "terminated"): Pilot restarted, the next message works.
+        output.errorMessage = /^(terminated|fetch failed|other side closed)/i.test(said)
+          ? "The connection to Pilot dropped (it may have restarted). Send your message again."
+          : said;
         stream.push({ type: "error", reason: output.stopReason as "aborted" | "error", error: output });
       }
       stream.end();

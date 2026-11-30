@@ -159,6 +159,18 @@ describe("the cloud as Pi's model", () => {
     const { message } = await run(cloudStream(new CloudDriver(api, undefined)), [user("Hi")]);
     expect(message).toMatchObject({ stopReason: "error", errorMessage: "Your login expired. Run xr login." });
   });
+
+  it("says to send again when the stream drops mid-turn (Pilot restarted)", async () => {
+    const api = {
+      turn: async () =>
+        (async function* () {
+          yield { type: "text", delta: "Looking. " };
+          throw new TypeError("terminated");
+        })(),
+    } as unknown as CloudApi;
+    const { message } = await run(cloudStream(new CloudDriver(api, undefined)), [user("Hi")]);
+    expect(message).toMatchObject({ stopReason: "error", errorMessage: expect.stringContaining("Send your message again") });
+  });
 });
 
 describe("protocol", () => {
