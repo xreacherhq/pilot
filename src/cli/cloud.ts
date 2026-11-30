@@ -251,10 +251,16 @@ export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.
         const pick = labels.length ? await ctx.ui.select(params.question, params.allowCustom ? [...labels, own] : labels) : own;
         const answer =
           pick === own ? await ctx.ui.input(params.question) : options.find((o) => o.label === pick)?.value;
-        return { content: [{ type: "text", text: answer ?? "" }], details: {} };
+        return { content: [{ type: "text", text: answer ?? "" }], details: { question: params.question } };
       },
-      renderCall: (args: any, theme) => new Text(theme.fg("accent", theme.bold(`? ${args.question ?? ""}`)), 0, 0),
-      renderResult: (r: any, _o, theme) => new Text(theme.fg("muted", `→ ${r.content?.[0]?.text ?? ""}`), 0, 0),
+      // The open dialog already shows the question: print it once, with the answer.
+      renderCall: () => new Text("", 0, 0),
+      renderResult: (r: any, _o, theme) =>
+        new Text(
+          `${theme.fg("accent", theme.bold(`? ${r.details?.question ?? ""}`))}\n${theme.fg("muted", `→ ${r.content?.[0]?.text ?? ""}`)}`,
+          0,
+          0,
+        ),
     });
 
     pi.registerTool({
@@ -264,11 +270,18 @@ export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.
       parameters: { type: "object", properties: {}, additionalProperties: true } as any,
       async execute(_id, params: any, _signal, _update, ctx) {
         const yes = await ctx.ui.confirm(params.title, `${params.body}\n\n${params.confirmLabel || "Approve"}?`);
-        return { content: [{ type: "text", text: yes ? "approved" : "rejected" }], details: {} };
+        return { content: [{ type: "text", text: yes ? "approved" : "rejected" }], details: { title: params.title } };
       },
-      renderCall: (args: any, theme) => new Text(theme.fg("accent", theme.bold(args.title ?? "")), 0, 0),
+      // The open dialog already shows the title and body: print the title once, with the answer.
+      renderCall: () => new Text("", 0, 0),
       renderResult: (r: any, _o, theme) =>
-        new Text(r.content?.[0]?.text === "approved" ? theme.fg("success", "✓ Approved") : theme.fg("muted", "✗ Not now"), 0, 0),
+        new Text(
+          `${theme.fg("accent", theme.bold(r.details?.title ?? ""))}\n${
+            r.content?.[0]?.text === "approved" ? theme.fg("success", "✓ Approved") : theme.fg("muted", "✗ Not now")
+          }`,
+          0,
+          0,
+        ),
     });
 
     pi.registerCommand("threads", {
@@ -286,6 +299,9 @@ export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.
     });
 
     pi.on("session_start", async (_e, ctx) => {
+      const home = process.env.HOME || "";
+      const where = home && cwd.startsWith(home) ? `~${cwd.slice(home.length)}` : cwd;
+      ctx.ui.setFooter((_tui, theme) => new Text(theme.fg("dim", `${where}  ·  Xreacher Pilot (cloud)`), 0, 0));
       ctx.ui.notify(
         `Xreacher Pilot, signed in as ${auth.email || "you"}. Same chat as the web app (main thread); /threads to switch. Local tools are fenced to ${cwd}.`,
         "info",
