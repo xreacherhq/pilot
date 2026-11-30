@@ -22,10 +22,10 @@ xr
 Needs Node 22.19 or newer (the script checks and tells you how to get it; it never uses sudo). Or install it yourself, same package everywhere (on Windows, use npm in PowerShell):
 
 ```sh
-npm install -g @SCOPE/pilot
-pnpm add -g @SCOPE/pilot
-bun add -g @SCOPE/pilot
-npx -p @SCOPE/pilot xr          # try it once, no install
+npm install -g xreacher
+pnpm add -g xreacher
+bun add -g xreacher
+npx xreacher                   # try it once, no install
 ```
 
 No account? Just run `xr`: it works locally with your own model key. Pick a model with `/model` and set the key the way Pi does (`ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY` in the environment, or `/login` for a provider). GPT models are not supported. Local mode has general tools: files and shell in the folder you start it in, and web pages; lead search, enrichment and sending say "needs a free account: xr login".

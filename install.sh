@@ -2,10 +2,10 @@
 # Xreacher Pilot installer (macOS, Linux):  curl -fsSL https://xreacher.com/install.sh | sh
 # Checks for Node 22.19+, then installs the CLI with npm (or pnpm, or bun).
 # It never installs Node or uses sudo itself.
-# Windows (PowerShell): npm install -g @SCOPE/pilot
+# Windows (PowerShell): npm install -g xreacher
 set -eu
 
-PKG="@SCOPE/pilot"
+PKG="xreacher"
 
 need_node() {
   cat >&2 <<EOF
@@ -22,7 +22,6 @@ EOF
 }
 
 main() {
-  case $PKG in *SCOPE*) echo "Xreacher Pilot is not published yet." >&2; exit 1 ;; esac
 
   command -v node >/dev/null 2>&1 || need_node "Node.js is not installed."
   ver=$(node -v 2>/dev/null || true)
