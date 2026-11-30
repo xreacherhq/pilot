@@ -1,0 +1,83 @@
+# CLI to cloud protocol (v1)
+
+Logged in, `xr` is a window onto the user's Pilot in the Xreacher cloud: the same agent, memory and chats as the web app. This is the wire between the two. Plain HTTPS, JSON in, NDJSON out. The app forwards each turn to the Pilot worker that runs it.
+
+Every request carries `Authorization: Bearer <token>`, the token from `xr login` (stored in `~/.xreacher/auth.json`, mode 0600). A `401` means the token is missing, revoked or expired: run `xr login` again.
+
+## Login (device code)
+
+1. `POST /api/pilot/device` (no auth) answers
+   `{ deviceCode, userCode, verificationPath, interval, expiresIn }`.
+2. The CLI shows `userCode` and opens `<host><verificationPath>?code=<userCode>`. The user, signed in, approves it there.
+3. The CLI polls `POST /api/pilot/device/token` with `{ deviceCode }` every `interval` seconds:
+   - `{ status: "pending" }`: not approved yet.
+   - `{ token, email }`: done (once; the code is then used up).
+   - `400 { error: "access_denied" }`: refused in the browser.
+   - `400 { error: "expired_token" }`: too late (`expiresIn`, 10 minutes) or already used.
+
+The token is an Xreacher API key (`xrk_live_...`). It shows on the API keys page as "Xreacher CLI" and can be revoked there.
+
+## A turn
+
+`POST /api/pilot/cli/turn` with one of `message`, `answers` or `approval`:
+
+```json
+{
+  "conversationId": "optional: the chat; omitted = the workspace's main thread",
+  "message": "how are my campaigns?",
+  "answers": { "<question id>": "<value>" },
+  "approval": { "id": "<approvalId>", "decision": "approved" },
+  "bridge": { "cwd": "/Users/me/leads", "os": "darwin", "tools": ["ls", "read", "write", "edit", "bash", "aliasmode"] }
+}
+```
+
+The main thread is the one Pilot's check-ins and chat apps (Telegram, Slack) write to. The web app shows every chat, so a turn from the terminal is in the panel too.
+
+The answer is `application/x-ndjson`, one event per line:
+
+| Event | Meaning |
+|---|---|
+| `{"type":"ping"}` | keep-alive, every 15 s |
+| `{"type":"text","delta":"..."}` | Pilot's words, streamed |
+| `{"type":"tool","id","title","status","result?"}` | a cloud step: `running`, then `success` / `error` / `held` |
+| `{"type":"bridge","id","tool","args"}` | Pilot asks this CLI to run a local tool (below) |
+| `{"type":"ask","id","question","options":[{"label","value"}],"allowCustom"}` | a question; answer with `answers: { id: value }` in the next turn, or just type |
+| `{"type":"confirm","approvalId","title","body","confirmLabel","danger?"}` | a change waiting for a yes; answer with `approval` in the next turn |
+| `{"type":"notice","text"}` | a step that needs the web app (a login form, a payment) |
+| `{"type":"error","message"}` | something failed; the stream still ends with `done` |
+| `{"type":"done","conversationId?"}` | the turn is over; keep `conversationId` for the next turn |
+
+Closing the stream (Esc, Ctrl+C) stops the turn in the cloud before its next step.
+
+## Local tools (the bridge)
+
+Only a turn that sends `bridge` gets local tools, and only for that turn. Pilot sees them as `local_ls`, `local_read`, `local_write`, `local_edit`, `local_bash` and `local_aliasmode`. When it calls one, the stream sends
+
+```json
+{"type":"bridge","id":"8f1c...","tool":"read","args":{"path":"leads.csv"}}
+```
+
+and waits (up to 4 minutes) for the CLI to run it and post the result:
+
+`POST /api/pilot/cli/bridge` with `{ "id": "8f1c...", "text": "<the tool's output>", "isError": false }`, answered `{ "ok": true }` (`404` when nothing waits on that id any more).
+
+The stream then carries on. Arguments follow Pi's own tools (pi-coding-agent 1.6.0):
+
+| tool | args |
+|---|---|
+| `ls` | `{ path?, limit? }` |
+| `read` | `{ path, offset?, limit? }` (lines) |
+| `write` | `{ path, content }` |
+| `edit` | `{ path, edits: [{ oldText, newText }] }` |
+| `bash` | `{ command, timeout? }` (seconds) |
+| `aliasmode` | `{ op: "list_profiles", search? }` or `{ op: "open_profile", profileId }` |
+
+The CLI decides what runs: see "Local bridge" in the README. A refused call comes back with `isError: true` and the reason as text.
+
+## Chats
+
+`GET /api/pilot/cli/threads` answers `{ main, threads: [{ id, title, updatedAt }] }`: the 20 latest chats and the main thread's id. `/threads` in the CLI uses it.
+
+## Limits
+
+Turns share the web panel's limit (15 a minute, 150 an hour per user) and the user's weekly Pilot allowance.

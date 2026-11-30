@@ -1,0 +1,47 @@
+{
+  "name": "@xreacher/pilot",
+  "version": "0.1.0",
+  "description": "Xreacher Pilot: an open-source agent for outbound, in your terminal. Built on Pi.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "xreacher": "dist/cli/main.js",
+    "xr": "dist/cli/main.js"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "tsc -p . && vitest run",
+    "typecheck": "tsc -p . --noEmit",
+    "secrets": "sh scripts/secret-scan.sh",
+    "prepublishOnly": "npm test && npm run secrets"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.6.0",
+    "@earendil-works/pi-coding-agent": "1.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.0",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xreacher/pilot"
+  },
+  "keywords": [
+    "agent",
+    "outbound",
+    "lead-generation",
+    "cli",
+    "pi"
+  ]
+}

@@ -1,0 +1,283 @@
+import {
+  createAssistantMessageEventStream,
+  type Api,
+  type AssistantMessage,
+  type AssistantMessageEventStream,
+  type Model,
+  type SimpleStreamOptions,
+  type TranscriptContext,
+} from "@earendil-works/pi-ai";
+import type { ExtensionAPI, ExtensionFactory } from "@earendil-works/pi-coding-agent";
+
+import { BRIDGE_TOOLS, CloudApi, type CloudEvent, type TurnRequest } from "../core/protocol.js";
+import type { Auth } from "./auth.js";
+
+/**
+ * Logged in, the cloud is the model: Pi's own TUI with "xreacher/pilot" as a
+ * custom provider. Pilot's words stream as the assistant message, its cloud
+ * steps as thinking lines. When the cloud asks for a local tool (a bridge call),
+ * the provider ends the message with that tool call, so Pi runs it here, with
+ * the fence, and the next provider call posts the result back and reads on from
+ * the same stream. Pilot's questions and yes/no cards are local tool calls too
+ * (xreacher_ask, xreacher_confirm), answered with Pi's dialogs.
+ */
+
+type Waiting =
+  | { kind: "bridge"; callId: string; bridgeId: string }
+  | { kind: "ask"; callId: string; questionId: string }
+  | { kind: "confirm"; callId: string; approvalId: string };
+
+const none = async function* (): AsyncGenerator<CloudEvent> {};
+
+/** The text of a message's content (a string or blocks). */
+const textOf = (content: unknown): string =>
+  typeof content === "string"
+    ? content
+    : Array.isArray(content)
+      ? content.map((b: any) => (b?.type === "text" ? b.text : b?.type === "image" ? "[image]" : "")).join("")
+      : "";
+
+/** One CLI's conversation with the cloud: the open turn stream and what the last message waits on. */
+export class CloudDriver {
+  conversationId?: string;
+  private events: AsyncGenerator<CloudEvent> | null = null;
+  private abort: AbortController | null = null;
+  private waiting: Waiting | null = null;
+
+  constructor(
+    private readonly api: CloudApi,
+    private readonly bridge: TurnRequest["bridge"],
+  ) {}
+
+  /** The events that answer the transcript's last message: a tool result for the call that waits, or a new turn. */
+  async next(context: TranscriptContext): Promise<AsyncGenerator<CloudEvent>> {
+    const last: any = context.messages.at(-1);
+    const w = this.waiting;
+    this.waiting = null;
+    if (last?.role === "toolResult" && w && last.toolCallId === w.callId) {
+      const text = textOf(last.content);
+      if (w.kind === "bridge" && this.events) {
+        await this.api.bridge({ id: w.bridgeId, text, isError: Boolean(last.isError) });
+        return this.events;
+      }
+      // Dismissed without an answer: the cloud keeps the question; a typed message answers it.
+      if (!text || last.isError) return none();
+      if (w.kind === "ask") return this.start({ answers: { [w.questionId]: text } });
+      if (w.kind === "confirm")
+        return this.start({ approval: { id: w.approvalId, decision: text === "approved" ? "approved" : "rejected" } });
+    }
+    const user = [...context.messages].reverse().find((m: any) => m.role === "user") as any;
+    return this.start({ message: textOf(user?.content).trim() });
+  }
+
+  wait(w: Waiting): void {
+    this.waiting = w;
+  }
+
+  /** The turn ended (or was given up): nothing streams any more. */
+  close(): void {
+    this.abort?.abort();
+    this.abort = null;
+    this.events = null;
+  }
+
+  private async start(req: TurnRequest): Promise<AsyncGenerator<CloudEvent>> {
+    this.close();
+    this.abort = new AbortController();
+    this.events = await this.api.turn({ ...req, conversationId: this.conversationId, bridge: this.bridge }, this.abort.signal);
+    return this.events;
+  }
+}
+
+/** Builds the assistant message block by block, with Pi's stream events. */
+function writer(stream: AssistantMessageEventStream, output: AssistantMessage) {
+  let open: "text" | "thinking" | null = null;
+  const at = () => output.content.length - 1;
+  const end = () => {
+    const block: any = output.content[at()];
+    if (open === "text") stream.push({ type: "text_end", contentIndex: at(), content: block.text, partial: output });
+    if (open === "thinking") stream.push({ type: "thinking_end", contentIndex: at(), content: block.thinking, partial: output });
+    open = null;
+  };
+  const add = (kind: "text" | "thinking", delta: string) => {
+    if (open !== kind) {
+      end();
+      output.content.push(kind === "text" ? { type: "text", text: "" } : { type: "thinking", thinking: "" });
+      stream.push({ type: kind === "text" ? "text_start" : "thinking_start", contentIndex: at(), partial: output });
+      open = kind;
+    }
+    const block: any = output.content[at()];
+    if (kind === "text") block.text += delta;
+    else block.thinking += delta;
+    stream.push({ type: kind === "text" ? "text_delta" : "thinking_delta", contentIndex: at(), delta, partial: output });
+  };
+  return {
+    text: (delta: string) => add("text", delta),
+    step: (line: string) => add("thinking", `${output.content.at(-1)?.type === "thinking" ? "\n" : ""}${line}`),
+    call(id: string, name: string, args: Record<string, unknown>) {
+      end();
+      const toolCall = { type: "toolCall" as const, id, name, arguments: args as any };
+      output.content.push(toolCall);
+      stream.push({ type: "toolcall_start", contentIndex: at(), partial: output });
+      stream.push({ type: "toolcall_end", contentIndex: at(), toolCall, partial: output });
+    },
+    end,
+  };
+}
+
+/** Pi's streamSimple for the cloud model. */
+export function cloudStream(driver: CloudDriver) {
+  return (model: Model<Api>, context: TranscriptContext, options?: SimpleStreamOptions): AssistantMessageEventStream => {
+    const stream = createAssistantMessageEventStream();
+    const output: AssistantMessage = {
+      role: "assistant",
+      content: [],
+      api: model.api,
+      provider: model.provider,
+      model: model.id,
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      stopReason: "pending",
+      timestamp: Date.now(),
+    } as AssistantMessage;
+
+    (async () => {
+      try {
+        // Esc in Pi ends the turn in the cloud too (it sees the stream close).
+        options?.signal?.addEventListener("abort", () => driver.close(), { once: true });
+        const events = await driver.next(context);
+        stream.push({ type: "start", partial: output });
+        const w = writer(stream, output);
+        let ask: Extract<CloudEvent, { type: "ask" }> | undefined;
+        let confirm: Extract<CloudEvent, { type: "confirm" }> | undefined;
+        let bridged = false;
+        // Read by hand: leaving a for-await would close the stream, and a bridge call reads on later.
+        for (;;) {
+          const { value: e, done } = await events.next();
+          if (done) break;
+          if (e.type === "text") w.text(e.delta);
+          else if (e.type === "tool" && e.status === "running") w.step(`› ${e.title}`);
+          else if (e.type === "tool" && e.status === "error" && e.result) w.step(`  failed: ${e.result}`);
+          else if (e.type === "notice") w.text(`\n\n${e.text}\n\n`);
+          else if (e.type === "error") w.text(`\n\n**Error:** ${e.message}`);
+          else if (e.type === "ask") ask = e;
+          else if (e.type === "confirm") confirm = e;
+          else if (e.type === "bridge") {
+            const callId = `xr_${e.id}`;
+            w.call(callId, e.tool, e.args);
+            driver.wait({ kind: "bridge", callId, bridgeId: e.id });
+            bridged = true;
+            break; // the stream stays open: the next call reads on after the result
+          } else if (e.type === "done") {
+            if (e.conversationId) driver.conversationId = e.conversationId;
+            break;
+          }
+        }
+        if (!bridged) {
+          driver.close();
+          if (confirm) {
+            const callId = `xr_confirm_${confirm.approvalId}`;
+            w.call(callId, "xreacher_confirm", { title: confirm.title, body: confirm.body, confirmLabel: confirm.confirmLabel });
+            driver.wait({ kind: "confirm", callId, approvalId: confirm.approvalId });
+          } else if (ask) {
+            const callId = `xr_ask_${ask.id}`;
+            w.call(callId, "xreacher_ask", { question: ask.question, options: ask.options, allowCustom: ask.allowCustom });
+            driver.wait({ kind: "ask", callId, questionId: ask.id });
+          }
+        }
+        w.end();
+        output.stopReason = output.content.some((b) => b.type === "toolCall") ? "toolUse" : "stop";
+        stream.push({ type: "done", reason: output.stopReason as "stop" | "toolUse", message: output });
+      } catch (error) {
+        driver.close();
+        output.stopReason = options?.signal?.aborted ? "aborted" : "error";
+        output.errorMessage = error instanceof Error ? error.message : String(error);
+        stream.push({ type: "error", reason: output.stopReason as "aborted" | "error", error: output });
+      }
+      stream.end();
+    })();
+    return stream;
+  };
+}
+
+/** The local tools the cloud may call, as the CLI offers them. */
+export const OFFERED = [...BRIDGE_TOOLS];
+
+export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.host, auth.token)): ExtensionFactory {
+  const driver = new CloudDriver(api, { cwd, os: process.platform, tools: OFFERED });
+  return (pi: ExtensionAPI) => {
+    pi.registerProvider("xreacher", {
+      name: "Xreacher",
+      baseUrl: auth.host,
+      apiKey: "cloud",
+      api: "xreacher-cloud" as Api,
+      models: [
+        {
+          id: "pilot",
+          name: "Xreacher Pilot",
+          reasoning: false,
+          input: ["text"],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          // The cloud keeps the real context; local compaction never runs.
+          contextWindow: 10_000_000,
+          maxTokens: 64_000,
+        },
+      ],
+      streamSimple: cloudStream(driver),
+    });
+
+    pi.registerTool({
+      name: "xreacher_ask",
+      label: "Pilot asks",
+      description: "Pilot's question to the user (answered in the terminal).",
+      parameters: { type: "object", properties: {}, additionalProperties: true } as any,
+      async execute(_id, params: any, _signal, _update, ctx) {
+        const options: { label: string; value: string }[] = params.options ?? [];
+        const own = "Type my own answer";
+        const labels = options.map((o) => o.label);
+        const pick = labels.length ? await ctx.ui.select(params.question, params.allowCustom ? [...labels, own] : labels) : own;
+        const answer =
+          pick === own ? await ctx.ui.input(params.question) : options.find((o) => o.label === pick)?.value;
+        return { content: [{ type: "text", text: answer ?? "" }], details: {} };
+      },
+    });
+
+    pi.registerTool({
+      name: "xreacher_confirm",
+      label: "Pilot asks for a yes",
+      description: "A change Pilot wants to make, waiting for the user's yes (answered in the terminal).",
+      parameters: { type: "object", properties: {}, additionalProperties: true } as any,
+      async execute(_id, params: any, _signal, _update, ctx) {
+        const yes = await ctx.ui.confirm(params.title, `${params.body}\n\n${params.confirmLabel || "Approve"}?`);
+        return { content: [{ type: "text", text: yes ? "approved" : "rejected" }], details: {} };
+      },
+    });
+
+    pi.registerCommand("threads", {
+      description: "Switch Pilot chat (the same chats as the web app)",
+      handler: async (_args, ctx) => {
+        const { main, threads } = await api.threads();
+        const rows = threads.map((t, i) => `${i + 1}. ${t.id === main ? "★ " : ""}${t.title}`);
+        const pick = await ctx.ui.select("Pilot chats (★ = main thread)", ["Main thread", ...rows]);
+        if (pick === undefined) return;
+        const chosen = pick === "Main thread" ? undefined : threads[rows.indexOf(pick)];
+        driver.conversationId = chosen?.id;
+        driver.close();
+        ctx.ui.notify(`Now on: ${chosen?.title ?? "the main thread"}`, "info");
+      },
+    });
+
+    pi.on("session_start", async (_e, ctx) => {
+      ctx.ui.notify(
+        `Xreacher Pilot, signed in as ${auth.email || "you"}. Same chat as the web app (main thread); /threads to switch. Local tools are fenced to ${cwd}.`,
+        "info",
+      );
+    });
+  };
+}
