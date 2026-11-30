@@ -1,10 +1,11 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
+
+import { tmp } from "./tmp.js";
 
 /**
  * The built CLI (dist/, `npm run build` first), logged in against a fake cloud
@@ -47,7 +48,7 @@ describe("xr -p, logged in, against a fake cloud", () => {
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     const port = (server.address() as any).port;
 
-    const home = mkdtempSync(join(tmpdir(), "xr-e2e-"));
+    const home = tmp("xr-e2e-");
     const dir = join(home, "proj");
     mkdirSync(join(home, ".xreacher"), { recursive: true });
     mkdirSync(dir);

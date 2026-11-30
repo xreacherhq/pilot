@@ -8,18 +8,19 @@ Pilot finds the leads, writes the copy, builds the campaign and runs it. The CLI
 
 **Not affiliated with Anthropic.** "Claude Code" is only a comparison.
 
-<!-- Screenshot: xr building a campaign in the terminal -->
-![xr in the terminal](assets/screenshot-terminal.png)
+<!-- Demo: the installer, xr starting, one Pilot turn (scripts/screenshots/demo.mjs) -->
+![Install, start xr, one Pilot turn](assets/demo.gif)
 
 ## 30-second start
 
 ```sh
-curl -fsSL https://xreacher.com/install.sh | sh   # macOS, Linux
-xr login                                          # free account: leads, enrichment, sending
-xr
+curl -fsSL https://raw.githubusercontent.com/xreacherhq/pilot/main/install.sh | sh   # macOS, Linux
+xr                                                                                    # sign in free, or use your own model key
 ```
 
-Needs Node 22.19 or newer (the script checks and tells you how to get it; it never uses sudo). Or install it yourself, same package everywhere (on Windows, use npm in PowerShell):
+From launch day the same script is at `curl -fsSL https://xreacher.com/install.sh | sh`. Until the npm release it builds the latest `main` from GitHub, and signing in to Xreacher opens with that release: until then, use your own model key.
+
+Needs Node 22.19 or newer (the script checks and tells you how to get it; it never uses sudo). Or install it yourself, same package everywhere (on Windows, use npm in PowerShell; these work from the npm release on):
 
 ```sh
 npm install -g xreacher
@@ -27,6 +28,11 @@ pnpm add -g xreacher
 bun add -g xreacher
 npx xreacher                   # try it once, no install
 ```
+
+<!-- Screenshot: xr building a campaign in the terminal -->
+![xr in the terminal](assets/screenshot-terminal.png)
+
+If no model is set up yet, `xr` asks how you want to start: sign in with Xreacher (free) or use your own model key. `XREACHER_NO_ANIM=1` starts without the animation.
 
 No account? Just run `xr`: it works locally with your own model key. Pick a model with `/model` and set the key the way Pi does (`ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY` in the environment, or `/login` for a provider). GPT models are not supported. Local mode has general tools: files and shell in the folder you start it in, and web pages; lead search, enrichment and sending say "needs a free account: xr login".
 
@@ -78,7 +84,7 @@ npm test          # build, unit tests, end-to-end run against a fake cloud
 npm run secrets   # gitleaks if installed, else a pattern check
 ```
 
-`XREACHER_HOST=https://dev.example.com xr login` points the CLI at another Xreacher server. See `CONTRIBUTING.md`; security reports: `SECURITY.md`.
+`xr config host https://dev.example.com` (or `XREACHER_HOST=...` for one run) points the CLI at another Xreacher server. `sh scripts/awk-check.sh` draws the installer's animation under every awk it finds (they must match). See `CONTRIBUTING.md`; security reports: `SECURITY.md`.
 
 ## License
 

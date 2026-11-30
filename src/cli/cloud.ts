@@ -12,6 +12,7 @@ import { Text } from "@earendil-works/pi-tui";
 
 import { BRIDGE_TOOLS, CloudApi, type CloudEvent, type TurnRequest } from "../core/protocol.js";
 import type { Auth } from "./auth.js";
+import { folderLabel, mountSplash, VERSION } from "./splash.js";
 
 /**
  * Logged in, the cloud is the model: Pi's own TUI with "xreacher/pilot" as a
@@ -269,7 +270,10 @@ export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.
       description: "A change Pilot wants to make, waiting for the user's yes (answered in the terminal).",
       parameters: { type: "object", properties: {}, additionalProperties: true } as any,
       async execute(_id, params: any, _signal, _update, ctx) {
-        const yes = await ctx.ui.confirm(params.title, `${params.body}\n\n${params.confirmLabel || "Approve"}?`);
+        // Pi draws the whole dialog title bold in the accent colour: the body starts from a reset (chalk would undo a bold-off).
+        const t = ctx.ui.theme;
+        const body = `\x1b[0m${t.fg("text", String(params.body ?? ""))}\n\n${t.bold(t.fg("accent", `${params.confirmLabel || "Approve"}?`))}`;
+        const yes = await ctx.ui.confirm(params.title, body);
         return { content: [{ type: "text", text: yes ? "approved" : "rejected" }], details: { title: params.title } };
       },
       // The open dialog already shows the title and body: print the title once, with the answer.
@@ -298,14 +302,11 @@ export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.
       },
     });
 
-    pi.on("session_start", async (_e, ctx) => {
-      const home = process.env.HOME || "";
-      const where = home && cwd.startsWith(home) ? `~${cwd.slice(home.length)}` : cwd;
+    pi.on("session_start", async (e, ctx) => {
+      const where = folderLabel(cwd);
       ctx.ui.setFooter((_tui, theme) => new Text(theme.fg("dim", `${where}  ·  Xreacher Pilot (cloud)`), 0, 0));
-      ctx.ui.notify(
-        `Xreacher Pilot, signed in as ${auth.email || "you"}. Same chat as the web app (main thread); /threads to switch. Local tools are fenced to ${cwd}.`,
-        "info",
-      );
+      // The welcome under the sky says who is signed in and where the tools are fenced.
+      mountSplash(ctx, { mode: "cloud", version: VERSION, email: auth.email, folder: where }, { animate: e.reason === "startup" });
     });
   };
 }

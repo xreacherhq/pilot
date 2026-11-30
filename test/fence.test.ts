@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { Fence, isSecret, scrubEnv } from "../src/bridge/fence.js";
+import { tmp } from "./tmp.js";
 
 let dir: string;
 let outside: string;
@@ -13,7 +13,7 @@ let fence: Fence;
 let clean: Fence;
 
 beforeAll(() => {
-  const base = mkdtempSync(join(tmpdir(), "xr-fence-"));
+  const base = tmp("xr-fence-");
   dir = join(base, "proj");
   outside = join(base, "elsewhere");
   mkdirSync(join(dir, "sub"), { recursive: true });
@@ -73,7 +73,7 @@ describe("file paths", () => {
   });
 
   it("doesn't count the folder's own name as a secret", () => {
-    const base = mkdtempSync(join(tmpdir(), "xr-fence-"));
+    const base = tmp("xr-fence-");
     const odd = join(base, "id_project");
     mkdirSync(odd);
     expect(new Fence(odd).check("leads.csv").ok).toBe(true);

@@ -11,17 +11,28 @@ type Start = { deviceCode: string; userCode: string; verificationPath: string; i
 
 export async function login(
   host: string,
-  opts: { fetchImpl?: typeof fetch; log?: (line: string) => void; open?: (url: string) => void; sleep?: (ms: number) => Promise<void> } = {},
+  opts: {
+    fetchImpl?: typeof fetch;
+    log?: (line: string) => void;
+    show?: (code: string, url: string) => void;
+    open?: (url: string) => void;
+    sleep?: (ms: number) => Promise<void>;
+  } = {},
 ): Promise<Auth> {
   const f = opts.fetchImpl ?? fetch;
   const log = opts.log ?? ((line: string) => console.log(line));
+  const show = opts.show ?? ((code: string, url: string) => log(`\nYour code: ${code}\nOpen ${url}\ntype the code there and approve it (sign up free if you have no account).\n`));
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 
-  const started = await f(`${host}/api/pilot/device`, { method: "POST" });
+  const started = await f(`${host}/api/pilot/device`, { method: "POST" }).catch((error) => {
+    const why = error?.cause?.code || error?.cause?.message || error?.message || String(error);
+    throw new Error(`Couldn't reach ${host} (${why}). Check your connection, or set the server: xr config host <url>`);
+  });
+  if (started.status === 404) throw new Error(`${host} has no Pilot sign-in yet. Use your own model key for now (run xr), or set another server: xr config host <url>`);
   if (!started.ok) throw new Error(`Xreacher answered ${started.status}. Try again in a minute.`);
   const start = (await started.json()) as Start;
   const url = `${host}${start.verificationPath}`;
-  log(`\nYour code: ${start.userCode}\nOpen ${url}\ntype the code there and approve it (sign up free if you have no account).\n`);
+  show(start.userCode, url);
   (opts.open ?? openBrowser)(url);
 
   const until = Date.now() + start.expiresIn * 1000;
@@ -31,7 +42,8 @@ export async function login(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ deviceCode: start.deviceCode }),
-    });
+    }).catch(() => null);
+    if (!res) continue; // a network blip: ask again next time
     const body: any = await res.json().catch(() => ({}));
     if (body.token) {
       const auth = { host, token: String(body.token), email: String(body.email || "") };
