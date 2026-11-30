@@ -15,7 +15,7 @@ echo "$SCOPE" | grep -Eq '^[a-z0-9][a-z0-9._-]*$' || { echo "npm scope must be l
 npm whoami >/dev/null || { echo "Run npm login first." >&2; exit 1; }
 
 # 1. Swap the placeholders (github.com/ORG/ and @SCOPE/) for the real names.
-FILES="package.json package-lock.json README.md .github/ISSUE_TEMPLATE/config.yml"
+FILES="package.json package-lock.json README.md install.sh .github/ISSUE_TEMPLATE/config.yml"
 if grep -q '@SCOPE/\|github.com/ORG/' $FILES; then
   sed -i.bak -e "s#github.com/ORG/#github.com/$ORG/#g" -e "s#@SCOPE/#@$SCOPE/#g" $FILES
   for f in $FILES; do rm -f "$f.bak"; done
@@ -46,3 +46,4 @@ fi
 # 4. npm (public; prepublishOnly runs the tests and the secret scan again).
 npm publish
 echo "Done: https://github.com/$ORG/pilot and https://www.npmjs.com/package/@$SCOPE/pilot"
+echo "Now copy install.sh (with the real package name) to the app's public/install.sh, so https://xreacher.com/install.sh installs @$SCOPE/pilot."
