@@ -8,7 +8,7 @@ Every request carries `Authorization: Bearer <token>`, the token from `xr login`
 
 1. `POST /api/pilot/device` (no auth) answers
    `{ deviceCode, userCode, verificationPath, interval, expiresIn }`.
-2. The CLI shows `userCode` and opens `<host><verificationPath>?code=<userCode>`. The user, signed in, approves it there.
+2. The CLI shows `userCode` and opens `<host><verificationPath>`. The user, signed in, types the code there and approves it (the page never takes the code from the link).
 3. The CLI polls `POST /api/pilot/device/token` with `{ deviceCode }` every `interval` seconds:
    - `{ status: "pending" }`: not approved yet.
    - `{ token, email }`: done (once; the code is then used up).

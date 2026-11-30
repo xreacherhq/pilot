@@ -32,7 +32,7 @@ describe("xr login", () => {
     const opened: string[] = [];
     const lines: string[] = [];
     const auth = await login("https://dev.x.test", { ...quiet, fetchImpl: f, open: (u) => opened.push(u), log: (l) => lines.push(l) });
-    expect(opened).toEqual(["https://dev.x.test/pilot/device?code=BCDF-GHJK"]);
+    expect(opened).toEqual(["https://dev.x.test/pilot/device"]);
     expect(lines.join("\n")).toContain("BCDF-GHJK");
     expect(calls[1]).toBe('POST https://dev.x.test/api/pilot/device/token {"deviceCode":"xdc_secret"}');
     expect(auth).toEqual({ host: "https://dev.x.test", token: "xrk_live_abc", email: "me@x.com" });

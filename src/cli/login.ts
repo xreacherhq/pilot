@@ -20,8 +20,8 @@ export async function login(
   const started = await f(`${host}/api/pilot/device`, { method: "POST" });
   if (!started.ok) throw new Error(`Xreacher answered ${started.status}. Try again in a minute.`);
   const start = (await started.json()) as Start;
-  const url = `${host}${start.verificationPath}?code=${encodeURIComponent(start.userCode)}`;
-  log(`\nYour code: ${start.userCode}\nOpen ${url}\nand approve it there (sign up free if you have no account).\n`);
+  const url = `${host}${start.verificationPath}`;
+  log(`\nYour code: ${start.userCode}\nOpen ${url}\ntype the code there and approve it (sign up free if you have no account).\n`);
   (opts.open ?? openBrowser)(url);
 
   const until = Date.now() + start.expiresIn * 1000;
