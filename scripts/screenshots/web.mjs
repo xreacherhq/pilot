@@ -41,8 +41,10 @@ await page.keyboard.press("Enter");
 await (await button("Yes, go")).click();
 await button("Save list");
 await new Promise((r) => setTimeout(r, 1500));
-// The preview's own labels ("Local preview", the dev screen-size badge) are not the product.
+// The preview's own labels ("Local preview", the dev screen-size badge) are not the product;
+// the "Connect your AI assistant" button shows a third-party logo.
 await page.evaluate(() => {
+  document.querySelector('[aria-label="Connect your AI assistant"]')?.style.setProperty("display", "none");
   for (const el of document.querySelectorAll("body *"))
     if (!el.childElementCount && /^(Local preview.*|\d+px)$/.test(el.textContent.trim())) (el.closest(".fixed") || el).style.display = "none";
 });

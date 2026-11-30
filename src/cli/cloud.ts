@@ -8,6 +8,7 @@ import {
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
 
 import { BRIDGE_TOOLS, CloudApi, type CloudEvent, type TurnRequest } from "../core/protocol.js";
 import type { Auth } from "./auth.js";
@@ -252,6 +253,8 @@ export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.
           pick === own ? await ctx.ui.input(params.question) : options.find((o) => o.label === pick)?.value;
         return { content: [{ type: "text", text: answer ?? "" }], details: {} };
       },
+      renderCall: (args: any, theme) => new Text(theme.fg("accent", theme.bold(`? ${args.question ?? ""}`)), 0, 0),
+      renderResult: (r: any, _o, theme) => new Text(theme.fg("muted", `→ ${r.content?.[0]?.text ?? ""}`), 0, 0),
     });
 
     pi.registerTool({
@@ -263,6 +266,9 @@ export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.
         const yes = await ctx.ui.confirm(params.title, `${params.body}\n\n${params.confirmLabel || "Approve"}?`);
         return { content: [{ type: "text", text: yes ? "approved" : "rejected" }], details: {} };
       },
+      renderCall: (args: any, theme) => new Text(theme.fg("accent", theme.bold(args.title ?? "")), 0, 0),
+      renderResult: (r: any, _o, theme) =>
+        new Text(r.content?.[0]?.text === "approved" ? theme.fg("success", "✓ Approved") : theme.fg("muted", "✗ Not now"), 0, 0),
     });
 
     pi.registerCommand("threads", {
