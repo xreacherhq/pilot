@@ -1,0 +1,14 @@
+[Unit]
+Description=sandboxd (Pilot code sandboxes)
+After=docker.service wg-quick@wg0.service
+Requires=docker.service
+Wants=wg-quick@wg0.service
+
+[Service]
+EnvironmentFile=/etc/sandboxd/env
+ExecStart=/usr/bin/node /opt/sandboxd/server.ts
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -17,7 +17,8 @@ Open (this repo, MIT):
 - the CLI and its link to the cloud (`docs/protocol.md`)
 - the agent loop setup on Pi
 - the local bridge and its fence
-- generic skills (coming: platform limits, copywriting, benchmarks with sources)
+- generic skills in `skills/`: platform limits, email sender rules, warm-up, copywriting, follow-ups, lead sourcing, reply handling, benchmarks with sources
+- `sandboxd/`: the code sandbox server (one gVisor container per workspace, see its README)
 
 Closed (stays in Xreacher):
 - the lead data and data playbooks

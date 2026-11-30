@@ -1,0 +1,24 @@
+# Egress proxy for the sandboxes. The only way out of sbx-net.
+# setup.sh renders this into /etc/sandboxd/squid.conf, replacing @PEERS@
+# with one cache_peer line per proxy in /etc/sandboxd/proxies.txt.
+http_port 3128
+
+acl sandboxes src 172.30.0.0/24
+# Private, local and special ranges: never, by name or by number.
+acl private dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 240.0.0.0/4
+acl private dst ::/128 ::1/128 fc00::/7 fe80::/10 ff00::/8
+
+http_access deny private
+http_access allow sandboxes
+http_access deny all
+
+# Every request leaves through the proxy pool, never from this box's own IP.
+never_direct allow all
+@PEERS@
+
+cache deny all
+via off
+forwarded_for delete
+request_header_access X-Forwarded-For deny all
+access_log stdio:/dev/stdout
+cache_log stdio:/dev/stderr

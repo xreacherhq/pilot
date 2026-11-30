@@ -19,7 +19,7 @@
   },
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && vitest run",
+    "test": "tsc -p . && vitest run --dir test",
     "typecheck": "tsc -p . --noEmit",
     "secrets": "sh scripts/secret-scan.sh",
     "prepublishOnly": "npm test && npm run secrets"

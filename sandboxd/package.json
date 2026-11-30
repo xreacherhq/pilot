@@ -1,0 +1,11 @@
+{
+  "name": "sandboxd",
+  "private": true,
+  "type": "module",
+  "description": "One gVisor container per workspace, driven over HTTP",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node server.ts",
+    "test": "node --test test/*.test.ts"
+  }
+}
