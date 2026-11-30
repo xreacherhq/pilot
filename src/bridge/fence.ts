@@ -1,6 +1,7 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * The fence around the folder `xr` was started in. File tools may touch only
@@ -31,6 +32,30 @@ export const isSecret = (path: string): boolean =>
   path.split(/[\\/]+/).some((part) => SECRET_NAMES.some((re) => re.test(part)));
 
 const expand = (p: string) => (p === "~" || p.startsWith("~/") ? join(homedir(), p.slice(1)) : p);
+
+/** A tool's path as Pi's file tools read it (utils/paths.js normalizePath): unicode spaces, a leading @, ~ and file:// URLs. */
+const piPath = (p: string): string => {
+  const n = expand(p.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ").replace(/^@/, ""));
+  try {
+    return /^file:\/\//.test(n) ? fileURLToPath(n) : n;
+  } catch {
+    return n;
+  }
+};
+
+/** The file Pi's read opens when the path itself doesn't exist (path-utils.js resolveReadPath): a macOS variant of the name. */
+function readVariant(p: string): string {
+  if (existsSync(p)) return p;
+  const nfd = p.normalize("NFD");
+  const curly = (s: string) => s.replace(/'/g, "\u2019");
+  return [p.replace(/ (AM|PM)\./gi, "\u202F$1."), nfd, curly(p), curly(nfd)].find((v) => v !== p && existsSync(v)) ?? p;
+}
+
+/** A shell glob's last part as a regex (a leading * or ? doesn't match a dot file, as in bash). */
+const globRe = (g: string) =>
+  new RegExp(
+    `^${g.startsWith(".") ? "" : "(?!\\.)"}${g.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`,
+  );
 
 /** realpath, also for a path that doesn't exist yet: its nearest existing parent's. */
 function real(path: string): string {
@@ -65,9 +90,10 @@ export class Fence {
     return isSecret(relative(this.root, p)) || isSecret(relative(this.root, real(p)));
   }
 
-  /** May a file tool use this path? */
-  check(path: string | undefined): Verdict {
-    const p = resolve(this.root, expand(path || "."));
+  /** May a file tool use this path? The verdict's path is the one to use (what Pi would open). */
+  check(path: string | undefined, read = false): Verdict {
+    const p0 = resolve(this.root, piPath(path || "."));
+    const p = read ? readVariant(p0) : p0;
     if (!this.inside(p)) return { ok: false, reason: `${path} is outside the folder Xreacher was started in.` };
     if (this.secret(p)) return { ok: false, reason: `${path} may hold secrets, so it is never read or written.` };
     return { ok: true, path: p };
@@ -75,17 +101,23 @@ export class Fence {
 
   /**
    * What to do with a shell command: run it, ask the user first, or refuse.
-   * Refused: it names a secret file. Asked: it deletes recursively, uses sudo,
-   * pipes a download into a shell, pushes with git, or names a path outside.
+   * Refused: it names a secret file (also through quotes, escapes or a glob).
+   * Asked: it deletes recursively, uses sudo, runs a downloaded script, pushes
+   * with git, uploads or connects out, names a path outside, or hides names
+   * behind $ or backticks.
    */
   command(cmd: string): { run: true } | { run: false; ask: boolean; reason: string } {
-    const words = cmd.split(/[\s;|&()<>`"']+/).filter(Boolean);
-    if (words.some((w) => this.secret(w))) return { run: false, ask: false, reason: "The command names a file that may hold secrets." };
+    const words = cmd.replace(/['"\\]/g, "").split(/[\s;|&()<>`=,{}]+/).map((w) => w.replace(/^@/, "")).filter(Boolean);
+    if (words.some((w) => this.secret(w) || this.globHitsSecret(w)))
+      return { run: false, ask: false, reason: "The command names a file that may hold secrets." };
     const risky: [RegExp, string][] = [
+      [/\$|`|\{[^}]*,/, "uses $, backticks or {a,b}, so the files it touches can't be checked first"],
       [/\brm\s+(-\w+\s+)*(-\w*[rR]\w*|--recursive)\b/, "deletes folders (rm -r)"],
       [/(^|[\s;|&(])sudo\b/, "runs as admin (sudo)"],
-      [/\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|k|da)?sh\b/, "runs a script from the internet"],
+      [/\b(curl|wget)\b[\s\S]*(^|[\s;|&])(sudo\s+)?(ba|z|k|da)?sh\b/, "runs a script from the internet"],
       [/\bgit\s+push\b/, "pushes with git"],
+      [/\bcurl\b.*\s(-[a-zA-Z]*[dFT]|--data\S*|--form\S*|--upload-file|-X\s*(POST|PUT|PATCH))\b|\bwget\b.*--(post|body)-/, "uploads data"],
+      [/(^|[\s;|&(])(nc|ncat|netcat|socat|scp|sftp|rsync|ssh|ftp|telnet)\b/, "connects to another computer"],
     ];
     for (const [re, what] of risky) if (re.test(cmd)) return { run: false, ask: true, reason: `This command ${what}.` };
     const outside = words.find(
@@ -93,6 +125,26 @@ export class Fence {
     );
     if (outside) return { run: false, ask: true, reason: `This command touches ${outside}, outside the folder.` };
     return { run: true };
+  }
+
+  /** A glob word (`.en?`, `*.pem`) that matches a secret in its folder; a glob in the folder part counts as one. */
+  private globHitsSecret(word: string): boolean {
+    if (!/[*?[]/.test(word)) return false;
+    const dir = dirname(word);
+    if (/[*?[]/.test(dir)) return true;
+    let names: string[];
+    try {
+      names = readdirSync(resolve(this.root, expand(dir)));
+    } catch {
+      return false;
+    }
+    let re: RegExp;
+    try {
+      re = globRe(basename(word));
+    } catch {
+      return true;
+    }
+    return names.some((n) => re.test(n) && this.secret(join(dir, n)));
   }
 }
 

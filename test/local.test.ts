@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { aliasmode } from "../src/bridge/aliasmode.js";
-import { pageText, webFetch } from "../src/cli/local.js";
+import { isGpt, pageText, webFetch } from "../src/cli/local.js";
 
 describe("web fetch", () => {
   it("turns a page into text", () => {
@@ -13,6 +13,15 @@ describe("web fetch", () => {
     await expect(webFetch("file:///etc/passwd")).rejects.toThrow("http");
     const f = (async () => new Response("<p>ok</p>", { headers: { "content-type": "text/html" } })) as any;
     expect(await webFetch("https://example.com", f)).toBe("ok");
+  });
+});
+
+describe("no GPT", () => {
+  it("knows GPT models on any provider", () => {
+    for (const [provider, id] of [["openai", "gpt-6.2-sol"], ["azure", "x"], ["openai-codex", "codex"], ["github-copilot", "gpt-6.1-sol"], ["openrouter", "openai/gpt-5"], ["groq", "openai/gpt-oss-120b"], ["cerebras", "gpt-oss-120b"], ["openrouter", "openai/o3-mini"]])
+      expect(isGpt({ provider, id }), id).toBe(true);
+    for (const [provider, id] of [["anthropic", "claude-opus-5-5"], ["openrouter", "moonshotai/kimi-k2.7-code"], ["github-copilot", "claude-sonnet-5"], ["deepseek", "deepseek-v4-pro"]])
+      expect(isGpt({ provider, id }), id).toBe(false);
   });
 });
 

@@ -45,6 +45,12 @@ export async function webFetch(url: string, fetchImpl: typeof fetch = fetch): Pr
   return res.ok ? text : `HTTP ${res.status}\n${text}`;
 }
 
+/** OpenAI's GPT models, on any provider (the owner's rule: never GPT). */
+export const isGpt = (model: { provider: string; id: string } | undefined): boolean =>
+  !!model && (/^(openai|azure|openai-codex)$/.test(model.provider) || /(^|\/)(chat)?gpt|(^|\/)o\d(-|$)/i.test(model.id));
+
+const NO_GPT = "Xreacher Pilot doesn't run on GPT models. Pick another with /model (for example Claude, or any OpenRouter model that isn't GPT).";
+
 export function localExtension(): ExtensionFactory {
   return (pi: ExtensionAPI) => {
     pi.registerTool({
@@ -70,6 +76,15 @@ export function localExtension(): ExtensionFactory {
     }
     pi.on("session_start", async (_e, ctx) => {
       ctx.ui.notify("Xreacher Pilot, local mode: your own model key, tools in this folder. Run `xr login` for leads and sending.", "info");
+      if (isGpt(ctx.model)) ctx.ui.notify(NO_GPT, "warning");
+    });
+    pi.on("model_select", async (e, ctx) => {
+      if (isGpt(e.model)) ctx.ui.notify(NO_GPT, "warning");
+    });
+    pi.on("input", async (_e, ctx) => {
+      if (!isGpt(ctx.model)) return { action: "continue" };
+      ctx.ui.notify(NO_GPT, "error");
+      return { action: "handled" };
     });
   };
 }

@@ -185,4 +185,9 @@ describe("protocol", () => {
     await expect(new CloudApi("https://x.test", "xrk_1", f).threads()).rejects.toThrow("xr login");
     expect(seen).toEqual([["https://x.test/api/pilot/cli/threads", "Bearer xrk_1"]]);
   });
+
+  it("takes a 404 on a bridge result as the cloud having stopped waiting", async () => {
+    const f = (async () => new Response(JSON.stringify({ ok: false }), { status: 404 })) as any;
+    await expect(new CloudApi("https://x.test", "xrk_1", f).bridge({ id: "b1", text: "done" })).resolves.toBeUndefined();
+  });
 });

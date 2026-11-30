@@ -42,8 +42,10 @@ export function bridgeExtension(fence: Fence): ExtensionFactory {
     pi.on("tool_call", async (event, ctx) => {
       const input = event.input as Record<string, any>;
       if (FILE_TOOLS.has(event.toolName)) {
-        const verdict = fence.check(input.path);
-        return verdict.ok ? undefined : { block: true, reason: verdict.reason };
+        const verdict = fence.check(input.path, event.toolName === "read");
+        if (!verdict.ok) return { block: true, reason: verdict.reason };
+        input.path = verdict.path; // Pi opens exactly the path the fence checked
+        return undefined;
       }
       if (event.toolName === "bash") {
         const verdict = fence.command(String(input.command ?? ""));

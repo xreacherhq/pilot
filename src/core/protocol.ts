@@ -86,12 +86,12 @@ export class CloudApi {
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
-  private async call(path: string, init: RequestInit): Promise<Response> {
+  private async call(path: string, init: RequestInit, ignore?: number): Promise<Response> {
     const res = await this.fetchImpl(`${this.host}${path}`, {
       ...init,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.token}` },
     });
-    if (!res.ok) {
+    if (!res.ok && res.status !== ignore) {
       const body: any = await res.json().catch(() => ({}));
       throw new Error(
         res.status === 401 ? "Your login expired. Run xr login." : body.error || `Xreacher answered ${res.status}`,
@@ -106,8 +106,9 @@ export class CloudApi {
     return readNdjson(res.body);
   }
 
+  /** A 404 means the cloud stopped waiting for this call (it took too long): the turn reads on. */
   async bridge(result: BridgeResult): Promise<void> {
-    await this.call("/api/pilot/cli/bridge", { method: "POST", body: JSON.stringify(result) });
+    await this.call("/api/pilot/cli/bridge", { method: "POST", body: JSON.stringify(result) }, 404);
   }
 
   async threads(): Promise<ThreadList> {
