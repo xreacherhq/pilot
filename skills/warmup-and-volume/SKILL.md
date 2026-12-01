@@ -15,7 +15,7 @@ A new account that sends at full volume on day one gets limited. Every channel r
 | X Premium | X Auto starts at 20 a day | about 35 cold DMs a day (Premium+ about 75) | X Auto, per account |
 | X warm-up (optional) | 5 a day | 450 a day after 815 DMs sent | the account's warm-up count |
 | LinkedIn | 5, 7 or 10 requests on day 1 by connections (+1, +2 or +3 a day) | Auto 15-20 requests a day, 100 a week | per-account ramp and limits |
-| Telegram (Premium only) | start at 1-10 a day | about 10-20 a day per account | daily limit, adaptive on Auto |
+| Telegram (Premium only) | Auto starts at 5 a day | about 10-20 a day per account | Auto (adaptive per account), the default |
 | Own mailbox | 5, 10 or 20 on day 1 by history (+1, +2 or +5 a day) | its daily limit (default 30) | per-mailbox ramp |
 
 Load x-limits, linkedin-limits, telegram-limits or email-sending-rules for the details.

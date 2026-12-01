@@ -14,7 +14,7 @@ Telegram Spam FAQ (telegram.org/faq_spam, checked 2026-11-29). It gives no numbe
 
 ## How Xreacher handles it
 - Telegram campaigns send only from accounts with **Telegram Premium**. An account without it cannot be used.
-- Daily message limit per account: recommended 10 to 20. Telegram has no Auto mode in a Pilot draft: "auto" means 15 a day. Start new accounts low (1 to 10 a day).
+- Daily message limit per account: leave it on Auto (the default). It adapts per account: a new account starts at 5 a day. A fixed number (10 to 20 is the usual range) only when the user asks, or after an account got limited.
 - Campaigns with Auto daily limit on the engine adapt per account: they go down after Telegram's flood or spam limit and up after clean days, and rest after a restriction.
 - Group joins: how many accounts may join the same group per day (default 10, max 30).
 - Messages go out in spintax so no two leads get the same text. The generator aims at about 100 variations.
