@@ -78,6 +78,20 @@ The CLI decides what runs: see "Local bridge" in the README. A refused call come
 
 `GET /api/pilot/cli/threads` answers `{ main, threads: [{ id, title, updatedAt }] }`: the 20 latest chats and the main thread's id. `/threads` in the CLI uses it.
 
+## Wake-ups
+
+`GET /api/pilot/cli/wakeups` answers what brings Pilot back to the workspace without the user writing: the 6-hour check-in, schedules, watched lists, whole-list reads and background jobs.
+
+```json
+{
+  "items": [{ "kind": "loop", "title": "Screen web3 lists", "next": "2026-12-01T13:26:00.000Z", "detail": "Repeats: every 45m" }],
+  "next": "2026-12-01T13:26:00.000Z",
+  "count": 1
+}
+```
+
+`next` is when one runs next (null while it waits on a list or a step); the top-level `next` is the soonest. The CLI's footer shows `⏰ <count> set · next <local time>` and refreshes at start, after each turn and every minute while idle; `/wakeups` prints the list. A `404` (an older server) shows nothing.
+
 ## Limits
 
 Turns share the web panel's limit (15 a minute, 150 an hour per user) and the user's weekly Pilot allowance.

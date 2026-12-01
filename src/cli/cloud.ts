@@ -10,7 +10,7 @@ import {
 import type { ExtensionAPI, ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 
-import { BRIDGE_TOOLS, CloudApi, type CloudEvent, type TurnRequest } from "../core/protocol.js";
+import { BRIDGE_TOOLS, CloudApi, type CloudEvent, type TurnRequest, type WakeupList } from "../core/protocol.js";
 import type { Auth } from "./auth.js";
 import { folderLabel, mountSplash, VERSION } from "./splash.js";
 
@@ -217,11 +217,54 @@ export function cloudStream(driver: CloudDriver) {
   };
 }
 
+/** A wake-up's time, local: "13:26" today, "Tue 09:00" on another day; "" without one. */
+export function clock(iso: string | null, now = new Date()): string {
+  const at = new Date(iso ?? NaN);
+  if (Number.isNaN(at.getTime())) return "";
+  const day = at.toDateString() === now.toDateString() ? "" : `${at.toLocaleDateString("en-US", { weekday: "short" })} `;
+  return `${day}${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+}
+
+/** The cloud footer; with what will bring Pilot back on its own when anything is set. */
+export function footerText(where: string, w: WakeupList | null, now = new Date()): string {
+  const next = clock(w?.next ?? null, now);
+  const set = w?.count ? `  ·  ⏰ ${w.count} set${next ? ` · next ${next}` : ""}` : "";
+  return `${where}  ·  Xreacher Pilot (cloud)${set}`;
+}
+
+/** What /wakeups prints. */
+export function wakeupsText(w: WakeupList | null, now = new Date()): string {
+  if (!w) return "This Xreacher doesn't list wake-ups yet.";
+  if (!w.items.length) return "Nothing brings Pilot back on its own. Ask it to check back on something.";
+  const rows = w.items.map((i) => {
+    const at = clock(i.next, now);
+    return `• ${i.title}${at ? ` · next ${at}` : ""}\n  ${i.detail}`;
+  });
+  return [`Pilot will check back (${w.items.length}):`, ...rows].join("\n");
+}
+
 /** The local tools the cloud may call, as the CLI offers them. */
 export const OFFERED = [...BRIDGE_TOOLS];
 
 export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.host, auth.token)): ExtensionFactory {
   const driver = new CloudDriver(api, { cwd, os: process.platform, tools: OFFERED });
+  // What will bring Pilot back, for the footer: one request at a time; an error keeps what shows, an older server (404) shows nothing.
+  let wakeups: WakeupList | null = null;
+  let redraw = () => {};
+  let busy = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const refresh = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      wakeups = await api.wakeups();
+      redraw();
+    } catch {
+      // silent: the footer keeps what it showed
+    } finally {
+      busy = false;
+    }
+  };
   return (pi: ExtensionAPI) => {
     pi.registerProvider("xreacher", {
       name: "Xreacher",
@@ -306,11 +349,43 @@ export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.
       },
     });
 
+    pi.registerCommand("wakeups", {
+      description: "What brings Pilot back on its own: the check-in, schedules, watched lists and background jobs",
+      handler: async (_args, ctx) => {
+        wakeups = await api.wakeups();
+        redraw();
+        ctx.ui.notify(wakeupsText(wakeups), "info");
+      },
+    });
+
     pi.on("session_start", async (e, ctx) => {
       const where = folderLabel(cwd);
-      ctx.ui.setFooter((_tui, theme) => new Text(theme.fg("dim", `${where}  ·  Xreacher Pilot (cloud)`), 0, 0));
+      ctx.ui.setFooter((tui, theme) => {
+        redraw = () => tui.requestRender();
+        const line = new Text("", 0, 0);
+        return {
+          render: (width: number) => (line.setText(theme.fg("dim", footerText(where, wakeups))), line.render(width)),
+          invalidate: () => line.invalidate(),
+        };
+      });
       // The welcome under the sky says who is signed in and where the tools are fenced.
       mountSplash(ctx, { mode: "cloud", version: VERSION, email: auth.email, folder: where }, { animate: e.reason === "startup" });
+      // The footer's wake-ups: now, after each turn, and every minute while idle.
+      clearInterval(timer);
+      timer = undefined;
+      if (ctx.mode !== "tui") return;
+      void refresh();
+      timer = setInterval(() => {
+        if (ctx.isIdle()) void refresh();
+      }, 60_000);
+      timer.unref?.();
+    });
+    pi.on("agent_end", async () => {
+      if (timer) void refresh();
+    });
+    pi.on("session_shutdown", async () => {
+      clearInterval(timer);
+      timer = undefined;
     });
   };
 }

@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CloudDriver, cloudStream } from "../src/cli/cloud.js";
-import { CloudApi, readNdjson, type CloudEvent, type TurnRequest } from "../src/core/protocol.js";
+import { clock, CloudDriver, cloudExtension, cloudStream, footerText, wakeupsText } from "../src/cli/cloud.js";
+import { CloudApi, readNdjson, type CloudEvent, type TurnRequest, type WakeupList } from "../src/core/protocol.js";
 
 /** A fake cloud: each turn POST gets the next script; a script may pause on a bridge call until its result is posted. */
 function fakeCloud(scripts: ((req: TurnRequest, bridge: () => Promise<any>) => AsyncGenerator<CloudEvent>)[]) {
@@ -174,6 +174,126 @@ describe("the cloud as Pi's model", () => {
   });
 });
 
+describe("wake-ups in the footer", () => {
+  const now = new Date(2026, 11, 1, 12, 0);
+  const at = (h: number, m: number, day = 1) => new Date(2026, 11, day, h, m).toISOString();
+  const two: WakeupList = {
+    items: [
+      { kind: "heartbeat", title: "Check-in every 6 hours", next: at(18, 0), detail: "Checks your campaigns" },
+      { kind: "loop", title: "Screen web3 lists", next: at(13, 26), detail: "Repeats: every 45m" },
+    ],
+    next: at(13, 26),
+    count: 2,
+  };
+  const flush = () => new Promise((r) => setImmediate(r));
+
+  /** A cloud session's extension with a fake Pi and a fake terminal. */
+  function session(wakeups: () => Promise<WakeupList | null>) {
+    const handlers = new Map<string, (e: any, ctx: any) => Promise<unknown>>();
+    const commands = new Map<string, any>();
+    const api = { wakeups: vi.fn(wakeups) } as unknown as CloudApi & { wakeups: ReturnType<typeof vi.fn> };
+    const pi = {
+      registerProvider() {},
+      registerTool() {},
+      registerCommand: (name: string, c: any) => commands.set(name, c),
+      on: (event: string, h: any) => handlers.set(event, h),
+    };
+    cloudExtension({ host: "https://x.test", token: "xrk_1", email: "you@example.com" } as any, "/p", api)(pi as any);
+    let footer: any;
+    const notes: string[] = [];
+    const state = { idle: true, redraws: 0 };
+    const known: Record<string, unknown> = {
+      setFooter: (f: any) => (footer = f({ requestRender: () => state.redraws++ }, { fg: (_c: string, t: string) => t })),
+      notify: (t: string) => notes.push(t),
+    };
+    const ui = new Proxy(known, { get: (t, k: string) => (k in t ? t[k] : () => {}) });
+    const ctx = { mode: "tui", cwd: "/p", ui, isIdle: () => state.idle };
+    return {
+      api,
+      state,
+      notes,
+      ctx,
+      fire: (event: string, e: any = {}) => handlers.get(event)!(e, ctx),
+      footer: () => footer.render(200).join("").trim(),
+      command: (name: string) => commands.get(name).handler("", ctx),
+    };
+  }
+
+  afterEach(() => vi.useRealTimers());
+
+  it("shows how many are set and the next one, in local time", () => {
+    expect(footerText("~/p", two, now)).toBe("~/p  ·  Xreacher Pilot (cloud)  ·  ⏰ 2 set · next 13:26");
+    expect(footerText("~/p", { items: [two.items[0]], next: null, count: 1 }, now)).toBe("~/p  ·  Xreacher Pilot (cloud)  ·  ⏰ 1 set");
+    expect(footerText("~/p", { items: [], next: null, count: 0 }, now)).toBe("~/p  ·  Xreacher Pilot (cloud)");
+    expect(footerText("~/p", null, now)).toBe("~/p  ·  Xreacher Pilot (cloud)");
+    expect(clock(at(9, 5, 3), now)).toBe("Thu 09:05");
+    expect(clock(null, now)).toBe("");
+  });
+
+  it("lists them for /wakeups", () => {
+    expect(wakeupsText(two, now)).toBe(
+      "Pilot will check back (2):\n• Check-in every 6 hours · next 18:00\n  Checks your campaigns\n• Screen web3 lists · next 13:26\n  Repeats: every 45m",
+    );
+    expect(wakeupsText({ items: [], next: null, count: 0 }, now)).toMatch(/^Nothing/);
+    expect(wakeupsText(null, now)).toMatch(/doesn't list/);
+  });
+
+  it("refreshes on start, after each turn and every minute while idle, never two at once", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(now);
+    let hold: (() => void) | null = null;
+    const s = session(async () => two);
+    await s.fire("session_start", { reason: "startup" });
+    await flush();
+    expect(s.api.wakeups).toHaveBeenCalledTimes(1);
+    expect(s.footer()).toBe("/p  ·  Xreacher Pilot (cloud)  ·  ⏰ 2 set · next 13:26");
+    expect(s.state.redraws).toBe(1);
+
+    await s.fire("agent_end");
+    expect(s.api.wakeups).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.api.wakeups).toHaveBeenCalledTimes(3);
+    s.state.idle = false; // a turn is running: the turn's end refreshes
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.api.wakeups).toHaveBeenCalledTimes(3);
+
+    s.api.wakeups.mockImplementation(() => new Promise<WakeupList>((r) => (hold = () => r(two))));
+    await s.fire("agent_end");
+    await s.fire("agent_end");
+    expect(s.api.wakeups).toHaveBeenCalledTimes(4);
+    hold!();
+    await flush();
+
+    await s.fire("session_shutdown");
+    s.state.idle = true;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(s.api.wakeups).toHaveBeenCalledTimes(4);
+  });
+
+  it("stays quiet on errors and shows nothing from an older server", async () => {
+    let answer: () => Promise<WakeupList | null> = async () => two;
+    const s = session(() => answer());
+    await s.fire("session_start", { reason: "startup" });
+    await flush();
+    answer = async () => Promise.reject(new Error("Xreacher answered 502"));
+    await s.fire("agent_end");
+    await flush();
+    expect(s.footer()).toContain("⏰ 2 set"); // keeps what it showed
+    answer = async () => null; // 404
+    await s.fire("agent_end");
+    await flush();
+    expect(s.footer()).toBe("/p  ·  Xreacher Pilot (cloud)");
+    await s.fire("session_shutdown");
+  });
+
+  it("prints the list for /wakeups", async () => {
+    const s = session(async () => two);
+    await s.command("wakeups");
+    expect(s.notes[0]).toMatch(/^Pilot will check back \(2\):\n• Check-in every 6 hours/);
+  });
+});
+
 describe("protocol", () => {
   it("reads NDJSON split anywhere, skipping broken lines", async () => {
     const text = '{"type":"text","delta":"a"}\n\nnot json\n{"type":"done","conversationId":"t"}';
@@ -197,6 +317,19 @@ describe("protocol", () => {
     }) as any;
     await expect(new CloudApi("https://x.test", "xrk_1", f).threads()).rejects.toThrow("xr login");
     expect(seen).toEqual([["https://x.test/api/pilot/cli/threads", "Bearer xrk_1"]]);
+  });
+
+  it("reads the wake-ups, and nothing from a server without them (404)", async () => {
+    const seen: string[] = [];
+    const list = { items: [], next: null, count: 0 };
+    const f = (async (url: string) => {
+      seen.push(url);
+      return new Response(JSON.stringify(list), { status: 200 });
+    }) as any;
+    expect(await new CloudApi("https://x.test", "xrk_1", f).wakeups()).toEqual(list);
+    expect(seen).toEqual(["https://x.test/api/pilot/cli/wakeups"]);
+    const old = (async () => new Response("Not found", { status: 404 })) as any;
+    expect(await new CloudApi("https://x.test", "xrk_1", old).wakeups()).toBeNull();
   });
 
   it("takes a 404 on a bridge result as the cloud having stopped waiting", async () => {

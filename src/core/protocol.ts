@@ -56,6 +56,14 @@ export type ThreadList = {
   threads: { id: string; title: string; updatedAt: string | null }[];
 };
 
+/** GET /api/pilot/cli/wakeups: what will bring Pilot back without the user writing (check-in, schedules, watched lists, jobs). */
+export type WakeupList = {
+  items: { kind: string; title: string; next: string | null; detail: string }[];
+  /** The soonest `next`, or null. */
+  next: string | null;
+  count: number;
+};
+
 /** The lines of an NDJSON body, parsed. Blank and broken lines are skipped. */
 export async function* readNdjson(body: ReadableStream<Uint8Array>): AsyncGenerator<CloudEvent> {
   const decoder = new TextDecoder();
@@ -115,5 +123,11 @@ export class CloudApi {
 
   async threads(): Promise<ThreadList> {
     return (await this.call("/api/pilot/cli/threads", { method: "GET" })).json() as Promise<ThreadList>;
+  }
+
+  /** null from a server that doesn't have it yet (404). */
+  async wakeups(): Promise<WakeupList | null> {
+    const res = await this.call("/api/pilot/cli/wakeups", { method: "GET" }, 404);
+    return res.status === 404 ? null : (res.json() as Promise<WakeupList>);
   }
 }
