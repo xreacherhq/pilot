@@ -59,7 +59,7 @@ Logged in, the terminal is a window onto your Pilot in the Xreacher cloud: same 
 
 `xr login` opens `xreacher.com/pilot/device`. Sign in (or sign up free), click Copy code, paste it into the terminal, and Pilot starts. Inside xr, `/login` offers the Xreacher account first and other model providers under "Other". The key is stored in `~/.xreacher/auth.json`, readable only by you. `xr whoami` shows who is signed in; `xr logout` forgets the key here (revoke it everywhere on the API keys page, "Xreacher CLI").
 
-Each `xr` start is a new chat, so two terminals never mix; memory is shared across chats. `/threads` switches to the main thread (where check-ins write) or an older chat. The footer shows when Pilot will come back on its own (`⏰ 2 set · next 13:26`); `/wakeups` lists what is set.
+Each `xr` start is a new chat, so two terminals never mix; memory is shared across chats. `xr --continue` (`-c`) goes back into your latest chat, `xr --resume` (`-r`) or `/resume` inside xr picks any older one (the main thread is where check-ins write). The footer shows when Pilot will come back on its own (`⏰ 2 set · next 13:26`); `/wakeups` lists what is set.
 
 ## Local bridge
 

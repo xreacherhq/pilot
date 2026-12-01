@@ -90,3 +90,12 @@ describe("/login", () => {
     xreacherSignIn.start = undefined;
   });
 });
+
+describe("xr --continue / --resume, logged in", () => {
+  it("are taken out for the cloud chats; Pi's other flags pass through", async () => {
+    const { resumeFlag } = await import("../src/cli/start.js");
+    expect(resumeFlag(["--continue", "-p", "hi"])).toEqual({ resume: "last", rest: ["-p", "hi"] });
+    expect(resumeFlag(["-r"])).toEqual({ resume: "pick", rest: [] });
+    expect(resumeFlag(["--model", "x"])).toEqual({ resume: undefined, rest: ["--model", "x"] });
+  });
+});

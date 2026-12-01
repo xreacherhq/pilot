@@ -265,7 +265,43 @@ export function wakeupsText(w: WakeupList | null, now = new Date()): string {
 /** The local tools the cloud may call, as the CLI offers them. */
 export const OFFERED = [...BRIDGE_TOOLS];
 
-export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.host, auth.token)): ExtensionFactory {
+/** Pick a chat to talk in: a new one, the main thread (check-ins write there) or an older one. */
+export async function pickChat(
+  api: Pick<CloudApi, "threads">,
+  driver: Pick<CloudDriver, "conversationId" | "newThread" | "close">,
+  ui: { select(title: string, options: string[]): Promise<string | undefined>; notify(text: string, kind: "info"): void },
+): Promise<void> {
+  const { main, threads } = await api.threads();
+  const rows = threads.map((t, i) => `${i + 1}. ${t.id === main ? "★ " : ""}${t.title}`);
+  const pick = await ui.select("Pilot chats (★ = main thread)", ["New chat", "Main thread", ...rows]);
+  if (pick === undefined) return;
+  const chosen = pick === "New chat" || pick === "Main thread" ? undefined : threads[rows.indexOf(pick)];
+  driver.conversationId = chosen?.id;
+  driver.newThread = pick === "New chat";
+  driver.close();
+  ui.notify(`Now on: ${chosen?.title ?? (pick === "New chat" ? "a new chat" : "the main thread")}`, "info");
+}
+
+/** `xr --continue`: back into the latest chat (any chat of the workspace, web ones too). */
+export async function continueLatest(
+  api: Pick<CloudApi, "threads">,
+  driver: Pick<CloudDriver, "conversationId" | "newThread">,
+  notify: (text: string) => void,
+): Promise<void> {
+  const { threads } = await api.threads();
+  const last = threads[0];
+  if (!last) return notify("No earlier chat yet: this is a new one.");
+  driver.conversationId = last.id;
+  driver.newThread = false;
+  notify(`Continuing: ${last.title}`);
+}
+
+export function cloudExtension(
+  auth: Auth,
+  cwd: string,
+  api = new CloudApi(auth.host, auth.token),
+  opts: { resume?: "last" | "pick" } = {},
+): ExtensionFactory {
   const driver = new CloudDriver(api, { cwd, os: process.platform, tools: OFFERED });
   // What will bring Pilot back, for the footer: one request at a time; an error keeps what shows, an older server (404) shows nothing,
   // a dead key (revoked or expired: 401) shows nothing and stops asking.
@@ -359,20 +395,11 @@ export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.
         ),
     });
 
-    pi.registerCommand("threads", {
-      description: "Switch Pilot chat: a new one, the main thread (check-ins) or an older one; the same chats as the web app",
-      handler: async (_args, ctx) => {
-        const { main, threads } = await api.threads();
-        const rows = threads.map((t, i) => `${i + 1}. ${t.id === main ? "★ " : ""}${t.title}`);
-        const pick = await ctx.ui.select("Pilot chats (★ = main thread)", ["New chat", "Main thread", ...rows]);
-        if (pick === undefined) return;
-        const chosen = pick === "New chat" || pick === "Main thread" ? undefined : threads[rows.indexOf(pick)];
-        driver.conversationId = chosen?.id;
-        driver.newThread = pick === "New chat";
-        driver.close();
-        ctx.ui.notify(`Now on: ${chosen?.title ?? (pick === "New chat" ? "a new chat" : "the main thread")}`, "info");
-      },
-    });
+    for (const name of ["resume", "threads"])
+      pi.registerCommand(name, {
+        description: "Resume an older Pilot chat, or start a new one; the same chats as the web app",
+        handler: async (_args, ctx) => pickChat(api, driver, ctx.ui as any),
+      });
 
     pi.registerCommand("wakeups", {
       description: "What brings Pilot back on its own: the check-in, schedules, watched lists and background jobs",
@@ -394,7 +421,16 @@ export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.
         };
       });
       // The welcome under the sky says who is signed in and where the tools are fenced.
-      mountSplash(ctx, { mode: "cloud", version: VERSION, email: auth.email, folder: where }, { animate: e.reason === "startup" });
+      const splash = mountSplash(ctx, { mode: "cloud", version: VERSION, email: auth.email, folder: where }, { animate: e.reason === "startup" });
+      // xr --continue / --resume: back into an older chat once the welcome has landed.
+      if (e.reason === "startup" && opts.resume)
+        void splash.landed
+          .then(() =>
+            opts.resume === "last"
+              ? continueLatest(api, driver, (text) => ctx.ui.notify(text, "info"))
+              : pickChat(api, driver, ctx.ui as any),
+          )
+          .catch(() => ctx.ui.notify("Couldn't load your chats: /resume tries again.", "info"));
       // The footer's wake-ups: now, after each turn, and every minute while idle.
       clearInterval(timer);
       timer = undefined;

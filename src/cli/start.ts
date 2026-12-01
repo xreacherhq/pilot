@@ -111,6 +111,13 @@ export function preparePi(agentDir: string): void {
   }
 }
 
+/** Logged in, xr's --continue/-c (the latest chat) and --resume/-r (pick one) are about cloud chats, not Pi's local sessions. */
+export function resumeFlag(args: string[]): { resume?: "last" | "pick"; rest: string[] } {
+  const has = (...names: string[]) => args.some((a) => names.includes(a));
+  const resume = has("-c", "--continue") ? "last" : has("-r", "--resume") ? "pick" : undefined;
+  return { resume, rest: args.filter((a) => !["-c", "--continue", "-r", "--resume"].includes(a)) };
+}
+
 /** Pi's TUI, logged in (the cloud is the model) or out (the user's own key). */
 export async function start(args: string[], auth: Auth | null): Promise<void> {
   quietPiBugReports();
@@ -120,10 +127,11 @@ export async function start(args: string[], auth: Auth | null): Promise<void> {
   const cwd = process.cwd();
   const bridge = bridgeExtension(new Fence(cwd));
   if (auth) {
-    await main(["--provider", "xreacher", "--model", "pilot", "--no-session", "--tools", CLOUD_TOOLS, ...args], {
+    const { resume, rest } = resumeFlag(args);
+    await main(["--provider", "xreacher", "--model", "pilot", "--no-session", "--tools", CLOUD_TOOLS, ...rest], {
       extensionFactories: [
         { name: "xreacher-bridge", factory: bridge },
-        { name: "xreacher-cloud", factory: cloudExtension(auth, cwd) },
+        { name: "xreacher-cloud", factory: cloudExtension(auth, cwd, undefined, { resume }) },
       ],
     });
   } else {

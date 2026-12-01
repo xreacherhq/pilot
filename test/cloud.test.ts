@@ -378,3 +378,33 @@ describe("protocol", () => {
     await expect(new CloudApi("https://x.test", "xrk_1", f).bridge({ id: "b1", text: "done" })).resolves.toBeUndefined();
   });
 });
+
+describe("resuming an older chat", () => {
+  const threads = { main: "m1", threads: [{ id: "t9", title: "Sales coaches LinkedIn", updatedAt: null }, { id: "m1", title: "Main", updatedAt: null }] };
+  const api = { threads: async () => threads } as any;
+
+  it("--continue goes back into the latest chat", async () => {
+    const { continueLatest } = await import("../src/cli/cloud.js");
+    const driver: any = { newThread: true };
+    const said: string[] = [];
+    await continueLatest(api, driver, (t) => said.push(t));
+    expect(driver).toMatchObject({ conversationId: "t9", newThread: false });
+    expect(said).toEqual(["Continuing: Sales coaches LinkedIn"]);
+    const none: any = { newThread: true };
+    await continueLatest({ threads: async () => ({ main: null, threads: [] }) } as any, none, () => {});
+    expect(none).toEqual({ newThread: true });
+  });
+
+  it("/resume picks one (or a new chat, or the main thread)", async () => {
+    const { pickChat } = await import("../src/cli/cloud.js");
+    const run = async (choose: (o: string[]) => string | undefined) => {
+      const driver: any = { newThread: true, close: () => {} };
+      await pickChat(api, driver, { select: async (_t, o) => choose(o), notify: () => {} });
+      return driver;
+    };
+    expect(await run((o) => o[2])).toMatchObject({ conversationId: "t9", newThread: false });
+    expect(await run((o) => o[1])).toMatchObject({ conversationId: undefined, newThread: false });
+    expect(await run((o) => o[0])).toMatchObject({ conversationId: undefined, newThread: true });
+    expect(await run(() => undefined)).toEqual(expect.objectContaining({ newThread: true }));
+  });
+});

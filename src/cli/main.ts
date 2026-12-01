@@ -13,6 +13,8 @@ import { login } from "./login.js";
 const HELP = `Xreacher Pilot: an agent for outbound, in your terminal.
 
   xr                    start (logged in: your Xreacher Pilot; logged out: your own model key)
+  xr --continue, -c     back into your latest Pilot chat (/resume inside xr picks any chat)
+  xr --resume, -r       pick an older Pilot chat to continue
   xr login              sign in with your Xreacher account (free)
   xr logout             forget the login on this computer
   xr whoami             who is signed in
