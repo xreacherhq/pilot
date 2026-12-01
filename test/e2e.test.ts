@@ -82,6 +82,61 @@ describe("xr -p, logged in, against a fake cloud", () => {
   }, 60_000);
 });
 
+describe("xr -p, logged out, on the user's own model", () => {
+  it("is Xreacher Pilot with the outbound skills, not Pi's coding assistant", async () => {
+    const requests: any[] = [];
+    const server = createServer(async (req, res) => {
+      requests.push(await body(req));
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      const chunk = (delta: unknown, finish: string | null = null) =>
+        res.write(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 0, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
+      chunk({ role: "assistant", content: "I am Pilot." });
+      chunk({}, "stop");
+      res.end("data: [DONE]\n\n");
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as any).port;
+    const home = tmp("xr-local-");
+    const agent = join(home, ".xreacher", "agent");
+    mkdirSync(agent, { recursive: true });
+    const models = { providers: { fake: { baseUrl: `http://127.0.0.1:${port}/v1`, api: "openai-completions", apiKey: "x", models: [{ id: "fake-model" }] } } };
+    writeFileSync(join(agent, "models.json"), JSON.stringify(models));
+    const run = () =>
+      new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+        const child = spawn(process.execPath, [join(__dirname, "..", "dist", "cli", "main.js"), "--provider", "fake", "--model", "fake-model", "-p", "who are you?"], {
+          cwd: home,
+          stdio: ["ignore", "pipe", "pipe"],
+          env: { ...process.env, HOME: home, PI_OFFLINE: "1", XREACHER_DIR: join(home, ".xreacher"), PI_CODING_AGENT_DIR: agent },
+        });
+        let stdout = "";
+        let stderr = "";
+        child.stdout.on("data", (d) => (stdout += d));
+        child.stderr.on("data", (d) => (stderr += d));
+        const kill = setTimeout(() => child.kill(), 30_000);
+        child.on("close", (code) => {
+          clearTimeout(kill);
+          resolve({ code, stdout, stderr });
+        });
+      });
+    const out = await run();
+    expect(out.stdout).toContain("I am Pilot.");
+    expect(out.code).toBe(0);
+    const system = String(requests[0].messages[0].content);
+    expect(requests[0].messages[0].role).toMatch(/system|developer/);
+    expect(system).toContain("You are Xreacher Pilot");
+    expect(system).not.toContain("running inside pi");
+    expect(system).not.toContain("Pi documentation");
+    expect(system).toContain("<name>copywriting</name>");
+    expect(system).toContain("<name>x-limits</name>");
+    // The user's own SYSTEM.md wins over ours.
+    writeFileSync(join(agent, "SYSTEM.md"), "You are my own agent.");
+    requests.length = 0;
+    await run();
+    server.close();
+    expect(String(requests[0].messages[0].content)).toContain("You are my own agent.");
+  }, 60_000);
+});
+
 describe("xr --version", () => {
   it("prints this package's version, not Pi's", () => {
     const main = join(__dirname, "..", "dist", "cli", "main.js");

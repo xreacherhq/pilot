@@ -12,6 +12,9 @@ import { choice, folderLabel, mountSplash, type Splash, VERSION } from "./splash
  * Xreacher: those tools only say how to get them.
  */
 
+/** Set while a local session runs: /login's "Xreacher account" signs in the way the first-run choice does. */
+export const xreacherSignIn: { start?: () => void } = {};
+
 export const NEEDS_ACCOUNT = "This needs a free Xreacher account: run `xr login` in your terminal (free, no card), then start xr again.";
 
 /** The account tools, as the logged-out model sees them. */
@@ -100,6 +103,10 @@ export function localExtension(): ExtensionFactory {
       splash = mountSplash(ctx, { mode: "local", version: VERSION, model: modelLabel(ctx.model), folder: folderLabel(ctx.cwd), choosing: ask }, { animate: e.reason === "startup" });
       if (ctx.mode === "tui") footer(ctx, modelLabel(ctx.model));
       if (isGpt(ctx.model)) ctx.ui.notify(NO_GPT, "warning");
+      xreacherSignIn.start = () => {
+        signIn = true;
+        ctx.shutdown();
+      };
       if (!ask) return;
       const { paint, landed } = splash;
       void landed

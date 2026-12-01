@@ -1,7 +1,8 @@
 import { InteractiveMode } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 
-import { quietPiBugReports, quietPiMessages } from "../src/cli/start.js";
+import { xreacherSignIn } from "../src/cli/local.js";
+import { quietPiBugReports, quietPiMessages, xreacherLoginMenu } from "../src/cli/start.js";
 
 describe("Pi's /bug hints", () => {
   it("are off in the Xreacher CLI", () => {
@@ -49,5 +50,43 @@ describe("Pi's messages with node_modules paths", () => {
     expect(printed).toEqual([["\x1b[33mWarning: No models available. Sign in with xr login (free), or add your own model key with /login inside xr.\x1b[39m"]]);
     // Pi still has them under these names (an upgrade that renames them fails here).
     for (const name of ["showWarning", "showError", "showManagedToolStatus"]) expect(typeof (InteractiveMode.prototype as any)[name]).toBe("function");
+  });
+});
+
+describe("/login", () => {
+  const mode = (pick: (options: string[]) => string | undefined) => {
+    const did: string[] = [];
+    const proto: any = {
+      handleLoginCommand: (ref?: string) => did.push(`pi ${ref}`),
+      showLoginAuthTypeSelector: () => did.push("pi menu"),
+      showStatus: (m: string) => did.push(`status ${m}`),
+      showExtensionSelector: async (title: string, options: string[]) => (did.push(`${title}: ${options.length}`), pick(options)),
+    };
+    return { proto, did };
+  };
+
+  it("offers the Xreacher account first and Pi's providers under Other; /login <provider> stays Pi's", async () => {
+    const { proto, did } = mode((o) => o[1]);
+    xreacherLoginMenu(proto, () => null);
+    xreacherLoginMenu(proto, () => null); // twice is the same as once
+    await proto.handleLoginCommand();
+    await proto.handleLoginCommand("anthropic");
+    expect(did).toEqual(["Sign in with: 2", "pi menu", "pi anthropic"]);
+    // Pi still has them under these names (an upgrade that renames them fails here).
+    for (const name of ["handleLoginCommand", "showLoginAuthTypeSelector", "showExtensionSelector", "showStatus"]) expect(typeof (InteractiveMode.prototype as any)[name]).toBe("function");
+  });
+
+  it("signs in to Xreacher the way the first-run choice does, or says who is signed in", async () => {
+    let started = 0;
+    xreacherSignIn.start = () => started++;
+    const out = mode((o) => o[0]);
+    xreacherLoginMenu(out.proto, () => null);
+    await out.proto.handleLoginCommand();
+    expect(started).toBe(1);
+    const inn = mode((o) => o[0]);
+    xreacherLoginMenu(inn.proto, () => ({ host: "h", token: "t", email: "me@x.com" }));
+    await inn.proto.handleLoginCommand();
+    expect(inn.did.at(-1)).toBe("status Signed in to Xreacher as me@x.com. To switch account: xr logout, then xr login.");
+    xreacherSignIn.start = undefined;
   });
 });

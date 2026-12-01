@@ -11,6 +11,8 @@
   "files": [
     "dist",
     "themes",
+    "prompts",
+    "skills",
     "docs",
     "README.md",
     "LICENSE"

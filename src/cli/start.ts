@@ -1,13 +1,14 @@
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { getAgentDir, InteractiveMode, main } from "@earendil-works/pi-coding-agent";
 
 import { Fence } from "../bridge/fence.js";
 import { bridgeExtension } from "../bridge/tools.js";
-import type { Auth } from "./auth.js";
+import { readAuth, type Auth } from "./auth.js";
 import { cloudExtension } from "./cloud.js";
-import { localExtension } from "./local.js";
+import { localExtension, xreacherSignIn } from "./local.js";
 
 /** The tools Pi runs logged in: what the cloud may ask for, plus Pilot's dialogs. */
 const CLOUD_TOOLS = "ls,read,write,edit,bash,aliasmode,xreacher_ask,xreacher_confirm";
@@ -54,6 +55,37 @@ export function quietPiMessages(proto: any = InteractiveMode.prototype, con: Pic
 }
 
 /**
+ * /login: the Xreacher account first, the model providers (Pi's own menu) under "Other".
+ * `/login <provider>` stays Pi's.
+ */
+export function xreacherLoginMenu(proto: any = InteractiveMode.prototype, account: () => Auth | null = readAuth): void {
+  if (proto.handleLoginCommand.xreacher) return;
+  const piLogin = proto.handleLoginCommand;
+  proto.handleLoginCommand = Object.assign(
+    async function (this: any, providerRef?: string) {
+      if (providerRef) return piLogin.call(this, providerRef);
+      const auth = account();
+      const ours = auth ? `Xreacher account   signed in as ${auth.email || "you"}` : "Xreacher account   free: leads, enrichment and sending";
+      const other = "Other              your own model key: Claude, OpenRouter and more";
+      const pick = await this.showExtensionSelector("Sign in with", [ours, other]);
+      if (pick === other) return this.showLoginAuthTypeSelector();
+      if (pick !== ours) return;
+      if (auth) this.showStatus(`Signed in to Xreacher as ${auth.email || "you"}. To switch account: xr logout, then xr login.`);
+      else if (xreacherSignIn.start) xreacherSignIn.start();
+      else this.showStatus("Run xr login in your terminal to sign in.");
+    },
+    { xreacher: true },
+  );
+}
+
+/** Pilot's own prompt and skills, unless the user set a system prompt (flag or SYSTEM.md). */
+export function localArgs(args: string[], agentDir: string, cwd: string): string[] {
+  const pkg = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
+  const own = args.includes("--system-prompt") || existsSync(join(agentDir, "SYSTEM.md")) || existsSync(join(cwd, ".pi", "SYSTEM.md"));
+  return [...(own ? [] : ["--system-prompt", pkg("prompts/local.md")]), "--skill", pkg("skills"), ...args];
+}
+
+/**
  * Pi's agent dir gets our two themes (always the shipped ones) and, only for
  * keys that are not set yet, the Xreacher light/dark pair and a quiet start
  * (Pi's list of loaded extensions would sit under the header).
@@ -83,6 +115,7 @@ export function preparePi(agentDir: string): void {
 export async function start(args: string[], auth: Auth | null): Promise<void> {
   quietPiBugReports();
   quietPiMessages();
+  xreacherLoginMenu();
   preparePi(getAgentDir());
   const cwd = process.cwd();
   const bridge = bridgeExtension(new Fence(cwd));
@@ -94,7 +127,7 @@ export async function start(args: string[], auth: Auth | null): Promise<void> {
       ],
     });
   } else {
-    await main(args, {
+    await main(localArgs(args, getAgentDir(), cwd), {
       extensionFactories: [
         { name: "xreacher-bridge", factory: bridge },
         { name: "xreacher-local", factory: localExtension() },
