@@ -86,11 +86,12 @@ The CLI decides what runs: see "Local bridge" in the README. A refused call come
 {
   "items": [{ "kind": "loop", "title": "Screen web3 lists", "next": "2026-12-01T13:26:00.000Z", "detail": "Repeats: every 45m" }],
   "next": "2026-12-01T13:26:00.000Z",
-  "count": 1
+  "count": 1,
+  "off": null
 }
 ```
 
-`next` is when one runs next (null while it waits on a list or a step); the top-level `next` is the soonest. The CLI's footer shows `⏰ <count> set · next <local time>` and refreshes at start, after each turn and every minute while idle; `/wakeups` prints the list. A `404` (an older server) shows nothing.
+`next` is when one runs next (null while it waits on a list or a step); the top-level `next` is the soonest, never a check-in that is already due. `off` says why the check-in and schedules don't run now: `"paused"` (Pilot paused), `"off"` (Pilot doesn't run on its own here), `"pro"` (the free plan) or `"over_cap"` (the week's allowance used); then no `next` is given. The CLI's footer shows `⏰ <count> set · next <local time>` (or `⏰ paused`, `⏰ off · …`) and refreshes at start, after each turn and every minute while idle; `/wakeups` prints the list. A `404` (an older server) shows nothing; a `401` (a revoked or expired key) clears it and stops asking.
 
 ## Limits
 

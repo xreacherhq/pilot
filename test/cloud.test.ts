@@ -1,3 +1,4 @@
+import { visibleWidth } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { clock, CloudDriver, cloudExtension, cloudStream, footerText, wakeupsText } from "../src/cli/cloud.js";
@@ -226,8 +227,31 @@ describe("wake-ups in the footer", () => {
     expect(footerText("~/p", { items: [two.items[0]], next: null, count: 1 }, now)).toBe("~/p  ·  Xreacher Pilot (cloud)  ·  ⏰ 1 set");
     expect(footerText("~/p", { items: [], next: null, count: 0 }, now)).toBe("~/p  ·  Xreacher Pilot (cloud)");
     expect(footerText("~/p", null, now)).toBe("~/p  ·  Xreacher Pilot (cloud)");
-    expect(clock(at(9, 5, 3), now)).toBe("Thu 09:05");
     expect(clock(null, now)).toBe("");
+  });
+
+  it("gives the weekday within the week, the date later, and 'now' once due", () => {
+    expect(clock(at(9, 5, 3), now)).toBe("Thu 09:05");
+    expect(clock(at(9, 0, 7), now)).toBe("Mon 09:00");
+    expect(clock(at(9, 0, 8), now)).toBe("Dec 8 09:00"); // a week ahead is not "Tue"
+    expect(clock(new Date(2027, 0, 22, 9, 0).toISOString(), now)).toBe("Jan 22 09:00");
+    expect(clock(at(11, 59), now)).toBe("now");
+    expect(clock(at(12, 0), now)).toBe("now");
+  });
+
+  it("says when nothing will run at a time, and keeps to one line", () => {
+    const paused = { ...two, next: null, off: "paused" };
+    expect(footerText("~/p", paused, now)).toBe("~/p  ·  Xreacher Pilot (cloud)  ·  ⏰ paused");
+    expect(footerText("~/p", { ...paused, off: "over_cap" }, now)).toBe("~/p  ·  Xreacher Pilot (cloud)  ·  ⏰ off · allowance used");
+    expect(footerText("~/p", { ...paused, off: "new_reason" }, now)).toBe("~/p  ·  Xreacher Pilot (cloud)  ·  ⏰ off");
+    expect(wakeupsText({ ...two, off: "paused" }, now)).toMatch(/^Pilot is paused: .*\nSet \(2\):\n• Check-in/);
+    const where = "~/projects/acme-outreach";
+    const line = footerText(where, { ...two, next: at(9, 0, 2) }, now, 80); // 81 cells uncut
+    expect(line).toBe("~/projects/acme-outrea…  ·  Xreacher Pilot (cloud)  ·  ⏰ 2 set · next Wed 09:00");
+    expect(visibleWidth(line)).toBe(80);
+    expect(footerText(where, null, now, 80)).toBe(`${where}  ·  Xreacher Pilot (cloud)`);
+    expect(footerText(where, two, now, 40)).toBe("~/projects/acme-outreach  ·  Xreacher P…");
+    expect(footerText("~/プロジェクト", two, now, 59)).toBe("~/プ…  ·  Xreacher Pilot (cloud)  ·  ⏰ 2 set · next 13:26"); // no half of a wide character
   });
 
   it("lists them for /wakeups", () => {
@@ -287,6 +311,22 @@ describe("wake-ups in the footer", () => {
     await s.fire("session_shutdown");
   });
 
+  it("shows nothing and stops asking once the key is dead (401)", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(now);
+    let answer: () => Promise<WakeupList | null> = async () => two;
+    const s = session(() => answer());
+    await s.fire("session_start", { reason: "startup" });
+    await flush();
+    expect(s.footer()).toContain("⏰ 2 set");
+    answer = async () => Promise.reject(Object.assign(new Error("Your login expired. Run xr login."), { status: 401 }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.footer()).toBe("/p  ·  Xreacher Pilot (cloud)");
+    await vi.advanceTimersByTimeAsync(180_000);
+    await s.fire("agent_end");
+    expect(s.api.wakeups).toHaveBeenCalledTimes(2);
+  });
+
   it("prints the list for /wakeups", async () => {
     const s = session(async () => two);
     await s.command("wakeups");
@@ -317,6 +357,7 @@ describe("protocol", () => {
     }) as any;
     await expect(new CloudApi("https://x.test", "xrk_1", f).threads()).rejects.toThrow("xr login");
     expect(seen).toEqual([["https://x.test/api/pilot/cli/threads", "Bearer xrk_1"]]);
+    await expect(new CloudApi("https://x.test", "xrk_1", f).wakeups()).rejects.toMatchObject({ status: 401 });
   });
 
   it("reads the wake-ups, and nothing from a server without them (404)", async () => {

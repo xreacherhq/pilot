@@ -8,7 +8,7 @@ import {
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionFactory } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
+import { sliceByColumn, Text, visibleWidth } from "@earendil-works/pi-tui";
 
 import { BRIDGE_TOOLS, CloudApi, type CloudEvent, type TurnRequest, type WakeupList } from "../core/protocol.js";
 import type { Auth } from "./auth.js";
@@ -217,19 +217,36 @@ export function cloudStream(driver: CloudDriver) {
   };
 }
 
-/** A wake-up's time, local: "13:26" today, "Tue 09:00" on another day; "" without one. */
+/** A wake-up's time, local: "13:26" today, "Tue 09:00" within the week, "Dec 22 09:00" later, "now" once due; "" without one. */
 export function clock(iso: string | null, now = new Date()): string {
   const at = new Date(iso ?? NaN);
   if (Number.isNaN(at.getTime())) return "";
-  const day = at.toDateString() === now.toDateString() ? "" : `${at.toLocaleDateString("en-US", { weekday: "short" })} `;
+  if (at.getTime() <= now.getTime()) return "now";
+  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  const date: Intl.DateTimeFormatOptions = days < 7 ? { weekday: "short" } : { month: "short", day: "numeric" };
+  const day = days ? `${at.toLocaleDateString("en-US", date)} ` : "";
   return `${day}${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 }
 
-/** The cloud footer; with what will bring Pilot back on its own when anything is set. */
-export function footerText(where: string, w: WakeupList | null, now = new Date()): string {
+/** Why the check-in and schedules don't run now (the server's `off`): in the footer, and in /wakeups. */
+const OFF: Record<string, [string, string]> = {
+  paused: ["paused", "Pilot is paused: the check-in and schedules wait until you unpause it."],
+  off: ["off", "Pilot doesn't run on its own in this workspace."],
+  pro: ["off · needs Pro", "The check-in, schedules and jobs run on Pro only."],
+  over_cap: ["off · allowance used", "This week's Pilot allowance is used up: the check-in, schedules and jobs wait for next week."],
+};
+const offWords = (off: string) => OFF[off] ?? ["off", "Pilot doesn't come back on its own right now."];
+
+/** `s` cut to `n` cells with "…"; no escape codes (truncateToWidth's resets would undo the footer's dim). */
+const cut = (s: string, n: number) => (visibleWidth(s) <= n ? s : n > 0 ? `${sliceByColumn(s, 0, n - 1, true)}…` : "");
+
+/** The cloud footer, one line of `width`: with what will bring Pilot back on its own when anything is set; a long folder is cut first. */
+export function footerText(where: string, w: WakeupList | null, now = new Date(), width = Infinity): string {
   const next = clock(w?.next ?? null, now);
-  const set = w?.count ? `  ·  ⏰ ${w.count} set${next ? ` · next ${next}` : ""}` : "";
-  return `${where}  ·  Xreacher Pilot (cloud)${set}`;
+  const state = w?.off ? offWords(w.off)[0] : `${w?.count} set${next ? ` · next ${next}` : ""}`;
+  const tail = `  ·  Xreacher Pilot (cloud)${w?.count ? `  ·  ⏰ ${state}` : ""}`;
+  const room = width - visibleWidth(tail);
+  return room > 0 ? cut(where, room) + tail : cut(where + tail, width);
 }
 
 /** What /wakeups prints. */
@@ -240,7 +257,9 @@ export function wakeupsText(w: WakeupList | null, now = new Date()): string {
     const at = clock(i.next, now);
     return `• ${i.title}${at ? ` · next ${at}` : ""}\n  ${i.detail}`;
   });
-  return [`Pilot will check back (${w.items.length}):`, ...rows].join("\n");
+  const n = w.items.length;
+  const head = w.off ? [offWords(w.off)[1], `Set (${n}):`] : [`Pilot will check back (${n}):`];
+  return [...head, ...rows].join("\n");
 }
 
 /** The local tools the cloud may call, as the CLI offers them. */
@@ -248,7 +267,8 @@ export const OFFERED = [...BRIDGE_TOOLS];
 
 export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.host, auth.token)): ExtensionFactory {
   const driver = new CloudDriver(api, { cwd, os: process.platform, tools: OFFERED });
-  // What will bring Pilot back, for the footer: one request at a time; an error keeps what shows, an older server (404) shows nothing.
+  // What will bring Pilot back, for the footer: one request at a time; an error keeps what shows, an older server (404) shows nothing,
+  // a dead key (revoked or expired: 401) shows nothing and stops asking.
   let wakeups: WakeupList | null = null;
   let redraw = () => {};
   let busy = false;
@@ -259,8 +279,13 @@ export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.
     try {
       wakeups = await api.wakeups();
       redraw();
-    } catch {
-      // silent: the footer keeps what it showed
+    } catch (e) {
+      if ((e as { status?: number } | undefined)?.status === 401) {
+        wakeups = null;
+        redraw();
+        clearInterval(timer);
+        timer = undefined;
+      }
     } finally {
       busy = false;
     }
@@ -364,7 +389,7 @@ export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.
         redraw = () => tui.requestRender();
         const line = new Text("", 0, 0);
         return {
-          render: (width: number) => (line.setText(theme.fg("dim", footerText(where, wakeups))), line.render(width)),
+          render: (width: number) => (line.setText(theme.fg("dim", footerText(where, wakeups, new Date(), width))), line.render(width)),
           invalidate: () => line.invalidate(),
         };
       });

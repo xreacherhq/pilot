@@ -62,6 +62,8 @@ export type WakeupList = {
   /** The soonest `next`, or null. */
   next: string | null;
   count: number;
+  /** Why the check-in and schedules don't run now ("paused", "off", "pro", "over_cap"); then no `next` is given. Null when they run. */
+  off?: string | null;
 };
 
 /** The lines of an NDJSON body, parsed. Blank and broken lines are skipped. */
@@ -103,9 +105,8 @@ export class CloudApi {
     });
     if (!res.ok && res.status !== ignore) {
       const body: any = await res.json().catch(() => ({}));
-      throw new Error(
-        res.status === 401 ? "Your login expired. Run xr login." : body.error || `Xreacher answered ${res.status}`,
-      );
+      const said = res.status === 401 ? "Your login expired. Run xr login." : body.error || `Xreacher answered ${res.status}`;
+      throw Object.assign(new Error(said), { status: res.status });
     }
     return res;
   }
