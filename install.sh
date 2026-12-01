@@ -5,9 +5,10 @@
 #
 # (https://xreacher.com/install.sh serves this same file from launch day.)
 # Checks for Node 22.19+, then installs the CLI with npm (or pnpm, or bun) while
-# a 2-second sky plays: stars are leads, they link up around the XREACHER
-# wordmark, messages run along the links and some leads answer. It never
-# installs Node and never uses sudo. Windows (PowerShell): npm install -g xreacher
+# a sky plays: stars are leads, they link up around the XREACHER wordmark in two
+# seconds, then messages keep running along the links and some leads answer until
+# the install is done. It never installs Node and never uses sudo.
+# Windows (PowerShell): npm install -g xreacher
 #
 # Until the npm release (npm still holds the 0.0.1 placeholder), or with
 # XR_CHANNEL=dev, it builds main from GitHub. It never installs the placeholder.
@@ -155,8 +156,28 @@ function mark(e, j, col,   k) {
   if (RANK[col] > RANK[TN[k]]) TN[k] = col
 }
 
-function frame(t,   still, r, c, i, e, j, p, age, tw, g, settled, col, head, d, front, nh, k, since, ch, sx, gl, shown) {
-  still = t >= TEND
+# A message on link e, head dots along it (back: from the far end), coloured hot then cool.
+# Returns the cell at its front.
+function pulse(e, head, back, hot, cool,   j, d, col, front) {
+  front = 0
+  for (j = 1; j <= EN[e]; j++) {
+    d = head - (back ? 1 - EP[e, j] : EP[e, j]) * EL[e]
+    col = d < 0 ? "" : (d < 5 ? hot : (d < 12 ? cool : (d < 20 ? "edgeHi" : "")))
+    if (col != "") mark(e, j, col)
+    if (d >= 0 && (!back || !front)) front = j
+  }
+  return front
+}
+
+# The wordmark glint: where it is at t (-99: none). Once in the intro, then every 6 s.
+function glint(t, still,   u) {
+  if (!still && t > 1.95 && t < 2.35) return (t - 1.95) / 0.4 * (WW + 12) - 6
+  if (AMB && t > TEND + 3) { u = t - TEND - 3; u -= 6 * int(u / 6); if (u < 0.4) return u / 0.4 * (WW + 12) - 6 }
+  return -99
+}
+
+function frame(t,   still, r, c, i, e, j, p, age, tw, g, settled, col, head, d, front, nh, k, since, ch, sx, gl, shown, u, v, n, back, o) {
+  still = t >= TEND && !AMB
   for (r = 0; r < H; r++) for (c = 0; c < W; c++) { G[r, c] = " "; K[r, c] = "" }
   split("", MK); split("", TN)
   for (i = 1; i <= ND; i++) {
@@ -185,12 +206,26 @@ function frame(t,   still, r, c, i, e, j, p, age, tw, g, settled, col, head, d, 
       if (col != "") mark(e, j, col)
       if (d >= 0 && t <= PUT[p]) front = j
     }
-    if (front) { nh++; HC[nh] = EC[e, front]; HR[nh] = ER[e, front] }
+    if (front) { nh++; HC[nh] = EC[e, front]; HR[nh] = ER[e, front]; HK[nh] = "white" }
+  }
+  # After the intro, while the install runs: a message now and then on each link it lit,
+  # out to the lead (it flares), and on some links a reply back (mint).
+  split("", FLS); split("", FLK)
+  if (AMB && t > TEND) for (e = 1; e <= NE; e++) {
+    if (!PER[e]) continue
+    v = t - TEND - PH[e]; if (v < 0) continue
+    n = int(v / PER[e]); v -= n * PER[e]
+    if (v > TRV[e] + 0.5) continue
+    back = RPL[e] && n % 2
+    o = ED[e] == EA[e] ? EB[e] : EA[e]
+    front = pulse(e, v / TRV[e] * EL[e], back, back ? "mint" : "ice", back ? "mint" : "blue")
+    if (front && v <= TRV[e]) { nh++; HC[nh] = EC[e, front]; HR[nh] = ER[e, front]; HK[nh] = back ? "mint" : "white" }
+    if (v > TRV[e]) { p = back ? ED[e] : o; FLS[p] = v - TRV[e]; FLK[p] = back ? "mint" : "out" }
   }
   for (k in MK) put(k % W, int(k / W), BR[MK[k] + 1], TN[k])
-  for (i = 1; i <= nh; i++) put(HC[i], HR[i], "•", "white")
+  for (i = 1; i <= nh; i++) put(HC[i], HR[i], "•", HK[i])
   for (p = 1; p <= NP; p++) {
-    if (PPORT[p]) { if (t >= PB[p] && LINKED[p]) put(PC[p], PR[p], "◆", t >= PHIT[p] ? "blue" : "edgeHi"); continue } # a port with no lead on its side stays hidden
+    if (PPORT[p]) { if (t >= PB[p] && LINKED[p]) put(PC[p], PR[p], "◆", (p in FLS) ? (FLK[p] == "mint" ? "mint" : "ice") : (t >= PHIT[p] ? "blue" : "edgeHi")); continue } # a port with no lead on its side stays hidden
     age = t - PB[p]; if (age < 0) continue
     sx = sgn(PC[p] - W / 2); if (!sx) sx = 1
     c = PC[p] + round(sx * 4 * (1 - ease(age / 0.5)))
@@ -200,14 +235,15 @@ function frame(t,   still, r, c, i, e, j, p, age, tw, g, settled, col, head, d, 
       if (since < 0.12) { ch = "✦"; col = "white" } else if (since < 0.26) { ch = "✦"; col = "ice" } else { ch = "●"; col = "blue" }
       if (PREP[p] && since > 0.38) { ch = since < 0.62 && !still ? "✦" : "●"; col = "mint" }
     }
+    if (p in FLS) { u = FLS[p]; ch = "✦"; col = FLK[p] == "mint" ? (u < 0.15 ? "white" : "mint") : (u < 0.12 ? "white" : (u < 0.3 ? "ice" : "blue")) }
     put(c, PR[p], ch, col)
   }
-  gl = (t - 1.95) / 0.4 * (WW + 12) - 6
+  gl = glint(t, still)
   for (r = 0; r < 4; r++) for (c = 0; c < WW; c++) {
     if (WG[r, c] == "") continue
     age = t - (0.3 + 0.5 * c / WW); if (age < 0) continue
     col = age < 0.05 ? "white" : (age < 0.14 ? "ice" : "w" r)
-    if (!still && t > 1.95 && t < 2.35 && abs(c + r * 1.5 - gl) < 1.6) col = "white"
+    if (abs(c + r * 1.5 - gl) < 1.6) col = "white"
     put(WMX + c, WMY + r, WG[r, c], col, 1)
   }
   shown = floor(max(0, t - 0.9) * 70)
@@ -215,8 +251,17 @@ function frame(t,   still, r, c, i, e, j, p, age, tw, g, settled, col, head, d, 
   for (i = 0; i < shown - 8 && i < length(SUBR); i++) put(WMX + WW - length(SUBR) + i, SUBY, substr(SUBR, i + 1, 1), "ice", 1)
 }
 
+# The progress line under the sky, as progress() draws it in the shell: a link with a
+# message running along it, the label, the seconds so far.
+function status(   s, j, d, pos) {
+  pos = SI++ % (N + 4); s = LPADS SG["blue"] "•"
+  for (j = 0; j < N; j++) { d = pos - j; s = s (d == 0 ? SG["white"] "●" : (d == 1 ? SG["ice"] "•" : (d == 2 ? SG["edgeHi"] "∙" : SG["deep"] "·"))) }
+  s = s (pos == N ? SG["white"] "✦" : (pos == N + 1 ? SG["ice"] "✦" : SG["node"] "•"))
+  return s "\033[0m " LAB "  " SG["dim"] (NOW - START) "s\033[0m"
+}
+
 function emit(first,   r, c, s, cur, k) {
-  printf "%s", "\033[?2026h" (first ? "" : "\r\033[" (H - 1) "A")
+  printf "%s", "\033[?2026h" (first ? "" : "\r\033[" (H + EXTRA - 1) "A")
   for (r = 0; r < H; r++) {
     s = (r ? "\033[1B" : "") "\r" PADS; cur = ""
     for (c = 0; c < W; c++) {
@@ -226,6 +271,8 @@ function emit(first,   r, c, s, cur, k) {
     }
     printf "%s", s "\033[0m\033[K"
   }
+  # While installing: a blank row, the Node line, the progress line (empty once it stops).
+  if (EXTRA) printf "%s", "\033[1B\r\033[K\033[1B\r" OKLINE "\033[1B\r" (STAT ? status() : "") "\033[K"
   printf "%s", "\033[?2026l"
 }
 
@@ -355,50 +402,74 @@ BEGIN {
     BUSY[c, r] = 1; ND++; DC[ND] = c; DR[ND] = r; DN[ND] = rnd() < 0.3; DB[ND] = rnd() * 0.6; DP[ND] = rnd() * 6.28; DD[ND] = DN[ND] ? 7 : 3
   }
 
+  # After the intro: each link that carried a message gets one every 5-11 s (out to the
+  # lead, or on some links, every other time, a reply back), so ~1-3 run at once.
+  for (e = 1; e <= NE; e++) if (EPU[e]) { PER[e] = 5 + rnd() * 6; PH[e] = rnd() * PER[e]; TRV[e] = EL[e] / 45; RPL[e] = rnd() < 0.3 }
+
   # XR_ART_AT: one frame at that moment, nothing else (scripts/awk-check.sh).
   if (AT != "") { frame(AT + 0); emit(1); printf "\n"; exit }
-  # Play: a frame, a key check (any key skips to the end), a short sleep.
-  KEYCMD = "dd bs=1 count=1 2>/dev/null </dev/tty"
-  first = 1
+  # Play: a frame, a key check (any key skips to the end), a short sleep. With PID (the
+  # install), three more rows under the sky: blank, the Node line, the progress line.
+  KEYCMD = "dd bs=1 count=1 2>/dev/null </dev/tty"; DATECMD = "date +%s"
+  EXTRA = PID != "" ? 3 : 0; STAT = 1; NOW = START; LPADS = ""; for (i = 0; i < LPAD; i++) LPADS = LPADS " "
+  first = 1; stop = 0
   for (f = 0; f * DT <= TEND; f++) {
+    if (EXTRA && f % 15 == 0) { DATECMD | getline NOW; close(DATECMD) }
     frame(f * DT); emit(first); first = 0; fflush()
-    if (KEYS) { got = (KEYCMD | getline key); close(KEYCMD); if (got > 0) break }
-    if (system("sleep " SLEEP)) break # Ctrl-C kills the sleep: stop at once (the shell trap exits)
+    if (KEYS) { got = (KEYCMD | getline key); close(KEYCMD); if (got > 0) { stop = 1; break } }
+    if (system("sleep " SLEEP)) { stop = 1; break } # Ctrl-C kills the sleep: stop at once (the shell trap exits)
   }
-  frame(99); emit(first); printf "\n"; fflush()
+  # Then the sky keeps playing until the install is done (or a key, or Ctrl-C).
+  if (EXTRA && !stop) {
+    AMB = 1
+    for (; ; f++) {
+      if (system("kill -0 " PID " 2>/dev/null && sleep " SLEEP)) break
+      if (f % 15 == 0) { DATECMD | getline NOW; close(DATECMD) }
+      frame(f * DT); emit(0); fflush()
+      if (KEYS) { got = (KEYCMD | getline key); close(KEYCMD); if (got > 0) break }
+    }
+  }
+  # The still sky. While installing, the cursor stays on the emptied progress line for progress().
+  AMB = 0; STAT = 0
+  frame(99); emit(first); if (!EXTRA) printf "\n"; fflush()
 }
 '
 }
 
-# The sky plays when the terminal allows; else 1 (the caller prints the static mark).
+# The sky plays when the terminal allows; else 1 (the caller prints the static mark and the
+# Node line). It plays on while the install runs, with the Node line ($1) and the progress
+# line under it, and ends with the cursor on the emptied progress line.
 sky() {
   [ "$color" != none ] && [ "$narrow" = 0 ] && [ -z "${XREACHER_NO_ANIM:-}${XR_NO_ANIM:-}${CI:-}" ] || return 1
   [ "$cols" -ge 64 ] && [ "$rows" -ge 24 ] && [ "$tick" != 1 ] || return 1
   awk 'BEGIN { exit !(sqrt(4) == 2 && sin(0) == 0) }' </dev/null 2>/dev/null || return 1 # some busybox builds have no maths
   art
+  fit
   H=11
   [ "$rows" -lt 30 ] && H=8 # short windows get the 8-row strip, so the finish still fits on screen
   printf '%s[?25l' "$ESC"
   i=0
-  while [ "$i" -lt "$H" ]; do
+  while [ "$i" -lt $((H + 3)) ]; do
     printf '\n'
     i=$((i + 1))
   done
-  printf '%s[%sA' "$ESC" "$H"
+  printf '%s[%sA' "$ESC" $((H + 3))
   LC_ALL=C awk -v W="$W" -v H="$H" -v PAD="$pad" -v MODE="$color" -v PAL="$pal" -v DT=0.0667 -v SLEEP=0.06 \
-    -v KEYS="$keys" -v AT= -v BRL="$BRL" "$SKY" </dev/null
+    -v KEYS="$keys" -v AT= -v BRL="$BRL" -v PID="$pid" -v START="$start" -v N="$n" -v LAB="$lab" -v LPAD="$left" \
+    -v OKLINE="$1" "$SKY" </dev/null
   played=$?
-  printf '%s[?25h\n' "$ESC"
+  printf '%s[?25h' "$ESC"
   return "$played"
 }
 
-# XR_ART_AT=<t>: print the sky at t seconds and stop (no checks, no install).
+# XR_ART_AT=<t>: print the sky at t seconds and stop (no checks, no install). XR_ART_AMB=1:
+# as it plays after the intro while an install is still running.
 art_at() {
   art
   H=11
   [ "$rows" -lt 30 ] && H=8
   LC_ALL=C awk -v W="$W" -v H="$H" -v PAD="$pad" -v MODE="$color" -v PAL="$pal" -v KEYS=0 -v AT="$XR_ART_AT" \
-    -v BRL="$BRL" "$SKY" </dev/null
+    -v AMB="${XR_ART_AMB:-}" -v BRL="$BRL" "$SKY" </dev/null
 }
 
 # The static mark, for terminals that get no sky.
@@ -509,14 +580,19 @@ bar() {
   if [ "$pos" -eq "$n" ]; then BAR="$BAR$WHITE✦$RST"; elif [ "$pos" -eq $((n + 1)) ]; then BAR="$BAR$ICE✦$RST"; else BAR="$BAR$NODE•$RST"; fi
 }
 
-# Waits for the install started in main, with a progress line that always fits on one line.
+# The progress line's link (n dots) and label, cut so the line always fits on one line.
+fit() {
+  n=12
+  [ "$cols" -lt 50 ] && n=6
+  budget=$((cols - left - n - 3 - 8))
+  lab=$label
+  if [ "$budget" -lt 4 ]; then lab=; elif [ "${#lab}" -gt "$budget" ]; then lab="$(printf "%.$((budget - 1))s" "$lab")…"; fi
+}
+
+# Waits for the install started in main, with a progress line (if the sky didn't wait it out).
 progress() {
   if [ "$color" != none ] && kill -0 "$pid" 2>/dev/null; then
-    n=12
-    [ "$cols" -lt 50 ] && n=6
-    budget=$((cols - left - n - 3 - 8))
-    lab=$label
-    if [ "$budget" -lt 4 ]; then lab=; elif [ "${#lab}" -gt "$budget" ]; then lab="$(printf "%.$((budget - 1))s" "$lab")…"; fi
+    fit
     printf '%s[?25l' "$ESC"
     i=0
     while kill -0 "$pid" 2>/dev/null; do
@@ -634,8 +710,8 @@ MSG
   keys=0
   if [ "$color" != none ] && tty_saved=$( { stty -g </dev/tty; } 2>/dev/null) && stty -icanon -echo min 0 time 0 2>/dev/null </dev/tty; then keys=1; else tty_saved=; fi
   if [ "$keys" = 1 ] && light_bg; then pal="$PAL_DARK $PAL_LIGHT" && tones; fi
-  sky || mark
-  ok "Node $node_v and $pm${pm_v:+ $pm_v}" found
+  found="Node $node_v and $pm${pm_v:+ $pm_v}"
+  sky "$(ok "$found" found)" || { mark; ok "$found" found; }
   progress
   [ "$keys" = 1 ] && drain
   if [ -n "$tty_saved" ]; then stty "$tty_saved" 2>/dev/null </dev/tty; tty_saved=; fi

@@ -122,6 +122,25 @@ describe("install.sh", () => {
     expect(r.stderr).toBe(""); // no "cannot open /dev/tty" without a terminal
   });
 
+  it("keeps the sky moving after the intro while the install runs", () => {
+    // One frame at t seconds (XR_ART_AT), as it plays while an install still runs (XR_ART_AMB).
+    const at = (t: number, amb = true) =>
+      spawnSync("sh", [join(__dirname, "..", "install.sh")], {
+        encoding: "utf8",
+        env: { PATH: "/usr/bin:/bin", LINES: "36", COLUMNS: "120", COLORTERM: "truecolor", XR_ART_AT: String(t), ...(amb ? { XR_ART_AMB: "1" } : {}) },
+      });
+    const still = at(99, false);
+    expect(still.stderr).toBe("");
+    const later = [3.1, 4.7, 6.3, 9.2, 12.4].map((t) => at(t));
+    for (const f of later) {
+      expect(f.stderr).toBe(""); // no awk errors
+      expect(f.stdout).toContain("P I L O T");
+    }
+    // Every frame differs from the still sky and from the others: messages are moving.
+    const frames = [still.stdout, ...later.map((f) => f.stdout)];
+    expect(new Set(frames).size).toBe(frames.length);
+  });
+
   it("runs nothing when the download is cut short", () => {
     for (const cut of [0.3, 0.6, 0.9, 0.99]) {
       const r = run({ input: script.slice(0, Math.floor(script.length * cut)) });

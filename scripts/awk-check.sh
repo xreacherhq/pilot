@@ -2,6 +2,7 @@
 # The installer's sky under every awk found here: one frame at t seconds each, with
 # the time it took and a checksum. The checksums must match.
 #   sh scripts/awk-check.sh [t] [cols]
+#   XR_ART_AMB=1 sh scripts/awk-check.sh 7.5    (after the intro, the install still running)
 # Extra awks: AWKS="/path/to/bwk-awk ..." (macOS awk is BWK awk 20200816; build it
 # from github.com/onetrue-awk/awk to test it on Linux).
 cd "$(dirname "$0")/.." || exit 1
@@ -18,7 +19,7 @@ for a in gawk mawk nawk "busybox awk" ${AWKS:-}; do
     continue
   fi
   s=$(date +%s%N)
-  out=$(PATH="$bin:$PATH" COLUMNS=$cols LINES=36 COLORTERM=truecolor XR_ART_AT=$t sh install.sh 2>&1)
+  out=$(PATH="$bin:$PATH" COLUMNS=$cols LINES=36 COLORTERM=truecolor XR_ART_AT=$t XR_ART_AMB=${XR_ART_AMB:-} sh install.sh 2>&1)
   e=$(date +%s%N)
   echo "$a: $(((e - s) / 1000000)) ms, $(printf '%s' "$out" | wc -c) bytes, md5 $(printf '%s' "$out" | md5sum | cut -c1-8)"
 done
