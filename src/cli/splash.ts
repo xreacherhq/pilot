@@ -673,13 +673,13 @@ export function loginLook(out: NodeJS.WriteStream = process.stdout) {
   const frames = workingFrames(paint);
   let f = 0;
   return {
-    show(code: string, url: string) {
+    show(code: string, url: string, copied = false) {
       const row = (label: string, value: string) => `  ${paint("dim", label.padEnd(10))}${value}\n`;
       out.write(
         `\n  ${paint("blue", "◆")} ${paint(null, "Sign in to Xreacher Pilot", { b: true })}\n\n` +
-          row("your code", paint("ink", ` ${code} `, { b: true, bg: "pill" })) +
+          row("your code", paint("ink", ` ${code} `, { b: true, bg: "pill" }) + (copied ? `  ${paint("mint", "copied")}` : "")) +
           row("open", paint("blue", url)) +
-          row("", paint("muted", "type the code there and approve it (sign up free if you have no account)")) +
+          row("", paint("muted", `${copied ? "paste" : "type"} the code there and approve it (sign up free if you have no account)`)) +
           "\n",
       );
     },

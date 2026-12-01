@@ -26,7 +26,7 @@ function server(polls: Response[]) {
   return { f, calls };
 }
 
-const quiet = { log: () => {}, open: () => {}, sleep: async () => {} };
+const quiet = { log: () => {}, open: () => {}, sleep: async () => {}, copy: () => false };
 
 describe("xr login", () => {
   it("shows the code, polls, and keeps the token readable by the user only", async () => {
@@ -40,6 +40,16 @@ describe("xr login", () => {
     expect(auth).toEqual({ host: "https://dev.x.test", token: "xrk_live_abc", email: "me@x.com" });
     expect(readAuth()).toEqual(auth);
     expect(statSync(authPath()).mode & 0o777).toBe(0o600);
+  });
+
+  it("copies the code when it can, so the browser only needs a paste", async () => {
+    const copied: string[] = [];
+    const lines: string[] = [];
+    const copy = (t: string) => (copied.push(t), true);
+    await login("https://x.test", { ...quiet, copy, fetchImpl: server([json({ token: "xrk_live_abc" })]).f, log: (l) => lines.push(l) });
+    expect(copied).toEqual(["BCDF-GHJK"]);
+    expect(lines.join("\n")).toContain("BCDF-GHJK (copied)");
+    expect(lines.join("\n")).toContain("paste the code there");
   });
 
   it("says what is wrong when the server can't be reached or has no sign-in", async () => {

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 import { saveAuth, type Auth } from "./auth.js";
 
@@ -14,14 +14,18 @@ export async function login(
   opts: {
     fetchImpl?: typeof fetch;
     log?: (line: string) => void;
-    show?: (code: string, url: string) => void;
+    show?: (code: string, url: string, copied: boolean) => void;
     open?: (url: string) => void;
+    copy?: (text: string) => boolean;
     sleep?: (ms: number) => Promise<void>;
   } = {},
 ): Promise<Auth> {
   const f = opts.fetchImpl ?? fetch;
   const log = opts.log ?? ((line: string) => console.log(line));
-  const show = opts.show ?? ((code: string, url: string) => log(`\nYour code: ${code}\nOpen ${url}\ntype the code there and approve it (sign up free if you have no account).\n`));
+  const show =
+    opts.show ??
+    ((code: string, url: string, copied: boolean) =>
+      log(`\nYour code: ${code}${copied ? " (copied)" : ""}\nOpen ${url}\n${copied ? "paste" : "type"} the code there and approve it (sign up free if you have no account).\n`));
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 
   const started = await f(`${host}/api/pilot/device`, { method: "POST" }).catch((error) => {
@@ -32,7 +36,7 @@ export async function login(
   if (!started.ok) throw new Error(`Xreacher answered ${started.status}. Try again in a minute.`);
   const start = (await started.json()) as Start;
   const url = `${host}${start.verificationPath}`;
-  show(start.userCode, url);
+  show(start.userCode, url, (opts.copy ?? copyText)(start.userCode));
   (opts.open ?? openBrowser)(url);
 
   const until = Date.now() + start.expiresIn * 1000;
@@ -55,6 +59,29 @@ export async function login(
     if (!res.ok && res.status !== 429) throw new Error(`Xreacher answered ${res.status}.`);
   }
   throw new Error("The code expired. Run xr login again.");
+}
+
+/** Best effort, so the browser only needs a paste: false when no clipboard tool answered. */
+function copyText(text: string): boolean {
+  const tools: [string, string[]][] =
+    process.platform === "darwin"
+      ? [["pbcopy", []]]
+      : process.platform === "win32"
+        ? [["clip", []]]
+        : [
+            ...(process.env.WAYLAND_DISPLAY ? [["wl-copy", []] as [string, string[]]] : []),
+            ["xclip", ["-selection", "clipboard"]],
+            ["xsel", ["--clipboard", "--input"]],
+            ["clip.exe", []], // WSL
+          ];
+  for (const [cmd, args] of tools) {
+    try {
+      if (spawnSync(cmd, args, { input: text, stdio: ["pipe", "ignore", "ignore"], timeout: 2000 }).status === 0) return true;
+    } catch {
+      // not installed: try the next one
+    }
+  }
+  return false;
 }
 
 /** Best effort: the URL is printed anyway. */
