@@ -23,6 +23,7 @@ The token is an Xreacher API key (`xrk_live_...`). It shows on the API keys page
 ```json
 {
   "conversationId": "optional: the chat; omitted = the workspace's main thread",
+  "newThread": "optional, with no conversationId: start a new chat instead (each xr start does)",
   "message": "how are my campaigns?",
   "answers": { "<question id>": "<value>" },
   "approval": { "id": "<approvalId>", "decision": "approved" },

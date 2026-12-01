@@ -53,7 +53,8 @@ describe("the cloud as Pi's model", () => {
     ]);
     const driver = new CloudDriver(cloud.api, { cwd: "/p", os: "linux", tools: ["read"] });
     const { message } = await run(cloudStream(driver), [user("How are my campaigns?")]);
-    expect(cloud.turns[0]).toEqual({ message: "How are my campaigns?", conversationId: undefined, bridge: { cwd: "/p", os: "linux", tools: ["read"] } });
+    // Each xr start is its own chat: the first turn asks for a new one, the next ones continue it.
+    expect(cloud.turns[0]).toEqual({ message: "How are my campaigns?", newThread: true, bridge: { cwd: "/p", os: "linux", tools: ["read"] } });
     expect(message.stopReason).toBe("stop");
     expect(message.content).toEqual([
       { type: "text", text: "Looking. " },

@@ -9,8 +9,10 @@ export type BridgeTool = (typeof BRIDGE_TOOLS)[number];
 
 /** POST /api/pilot/cli/turn */
 export type TurnRequest = {
-  /** The chat. Omitted: the workspace's main thread. */
+  /** The chat. Omitted: the workspace's main thread, or a new chat with newThread. */
   conversationId?: string;
+  /** Without a conversationId: start a new chat (each xr start does, so two terminals never share one). */
+  newThread?: boolean;
   message?: string;
   /** Answers to Pilot's questions, by question id. */
   answers?: Record<string, string>;

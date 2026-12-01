@@ -42,6 +42,8 @@ const textOf = (content: unknown): string =>
 /** One CLI's conversation with the cloud: the open turn stream and what the last message waits on. */
 export class CloudDriver {
   conversationId?: string;
+  /** Until the first turn names its chat: a new one (false: the workspace's main thread). */
+  newThread = true;
   private events: AsyncGenerator<CloudEvent> | null = null;
   private abort: AbortController | null = null;
   private waiting: Waiting | null = null;
@@ -88,7 +90,8 @@ export class CloudDriver {
   private async start(req: TurnRequest): Promise<AsyncGenerator<CloudEvent>> {
     this.close();
     this.abort = new AbortController();
-    this.events = await this.api.turn({ ...req, conversationId: this.conversationId, bridge: this.bridge }, this.abort.signal);
+    const chat = this.conversationId ? { conversationId: this.conversationId } : this.newThread ? { newThread: true } : {};
+    this.events = await this.api.turn({ ...req, ...chat, bridge: this.bridge }, this.abort.signal);
     return this.events;
   }
 }
@@ -289,16 +292,17 @@ export function cloudExtension(auth: Auth, cwd: string, api = new CloudApi(auth.
     });
 
     pi.registerCommand("threads", {
-      description: "Switch Pilot chat (the same chats as the web app)",
+      description: "Switch Pilot chat: a new one, the main thread (check-ins) or an older one; the same chats as the web app",
       handler: async (_args, ctx) => {
         const { main, threads } = await api.threads();
         const rows = threads.map((t, i) => `${i + 1}. ${t.id === main ? "★ " : ""}${t.title}`);
-        const pick = await ctx.ui.select("Pilot chats (★ = main thread)", ["Main thread", ...rows]);
+        const pick = await ctx.ui.select("Pilot chats (★ = main thread)", ["New chat", "Main thread", ...rows]);
         if (pick === undefined) return;
-        const chosen = pick === "Main thread" ? undefined : threads[rows.indexOf(pick)];
+        const chosen = pick === "New chat" || pick === "Main thread" ? undefined : threads[rows.indexOf(pick)];
         driver.conversationId = chosen?.id;
+        driver.newThread = pick === "New chat";
         driver.close();
-        ctx.ui.notify(`Now on: ${chosen?.title ?? "the main thread"}`, "info");
+        ctx.ui.notify(`Now on: ${chosen?.title ?? (pick === "New chat" ? "a new chat" : "the main thread")}`, "info");
       },
     });
 
