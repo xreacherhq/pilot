@@ -5,6 +5,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { matchesKey, truncateToWidth, visibleWidth, type TUI } from "@earendil-works/pi-tui";
 
 import { configDir } from "./auth.js";
+import { askLine } from "./login.js";
 
 /**
  * The `xr` start screen: a night sky where every star is a lead. Leads link up
@@ -667,30 +668,22 @@ export function mountSplash(ctx: ExtensionContext, info: SplashInfo, opts: { ani
   return splash;
 }
 
-/** `xr login` in a terminal: the code in the blue pill, then a message crossing a link while it waits. */
+/** `xr login` in a terminal: where to get the code, then a prompt to paste it. */
 export function loginLook(out: NodeJS.WriteStream = process.stdout) {
   const paint = painter(colorMode());
-  const frames = workingFrames(paint);
-  let f = 0;
+  const step = (n: string, text: string) => `  ${paint("blue", n)}  ${text}\n`;
   return {
-    show(code: string, url: string, copied = false) {
-      const row = (label: string, value: string) => `  ${paint("dim", label.padEnd(10))}${value}\n`;
+    show(url: string) {
       out.write(
         `\n  ${paint("blue", "◆")} ${paint(null, "Sign in to Xreacher Pilot", { b: true })}\n\n` +
-          row("your code", paint("ink", ` ${code} `, { b: true, bg: "pill" }) + (copied ? `  ${paint("mint", "copied")}` : "")) +
-          row("open", paint("blue", url)) +
-          row("", paint("muted", `${copied ? "paste" : "type"} the code there and approve it (sign up free if you have no account)`)) +
+          step("1", `Open ${paint("blue", url)} ${paint("muted", "(opening in your browser; sign up free if you're new)")}`) +
+          step("2", `Click ${paint(null, "Copy code", { b: true })}`) +
+          step("3", "Paste it here") +
           "\n",
       );
     },
-    sleep: (ms: number) =>
-      new Promise<void>((resolve) => {
-        const end = Date.now() + ms;
-        const tick = setInterval(() => {
-          out.write(`\r  ${frames[f++ % frames.length]} ${paint("muted", "waiting for your approval")}\x1b[K`);
-          if (Date.now() >= end) clearInterval(tick), resolve();
-        }, 90);
-      }),
+    ask: (again: boolean) => askLine(`  ${paint("blue", again ? "›" : "◆")} ${paint("muted", again ? "new code" : "code")}  `),
+    wrong: (why: string) => out.write(`  ${paint("red", "✗")} ${why}\n`),
     done: (line: string, ok: boolean) => out.write(`\r\x1b[K  ${ok ? paint("mint", "✦") : paint("red", "✗")} ${line}\n`),
   };
 }

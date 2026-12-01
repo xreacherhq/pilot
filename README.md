@@ -57,7 +57,7 @@ Logged in, the terminal is a window onto your Pilot in the Xreacher cloud: same 
 
 ## Login
 
-`xr login` prints a code and opens `xreacher.com/pilot/device`. Sign in (or sign up free), check the code, approve. The key is stored in `~/.xreacher/auth.json`, readable only by you. `xr whoami` shows who is signed in; `xr logout` forgets the key here (revoke it everywhere on the API keys page, "Xreacher CLI").
+`xr login` opens `xreacher.com/pilot/device`. Sign in (or sign up free), click Copy code, paste it into the terminal, and Pilot starts. Inside xr, `/login` offers the Xreacher account first and other model providers under "Other". The key is stored in `~/.xreacher/auth.json`, readable only by you. `xr whoami` shows who is signed in; `xr logout` forgets the key here (revoke it everywhere on the API keys page, "Xreacher CLI").
 
 `xr` opens your main Pilot thread; `/threads` switches chats.
 

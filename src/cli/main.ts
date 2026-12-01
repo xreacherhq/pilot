@@ -44,12 +44,12 @@ if (cmd === "--version" || cmd === "-v") {
 } else if (cmd === "--help" || cmd === "-h") {
   console.log(HELP);
 } else if (cmd === "login") {
-  // From the first-run choice (XR_CHAINED), xr starts by itself afterwards.
-  const then = process.env.XR_CHAINED ? "" : " Run xr to start.";
   const look = process.stdout.isTTY ? (await import("./splash.js")).loginLook() : null;
+  // In a terminal Pilot starts right after (the first-run choice, XR_CHAINED, starts it itself).
+  const go = !process.env.XR_CHAINED && process.stdin.isTTY && process.stdout.isTTY;
   try {
-    const auth = await login(defaultHost(), look ? { show: look.show, sleep: look.sleep } : {});
-    const line = `Signed in as ${auth.email || "you"}.${then}`;
+    const auth = await login(defaultHost(), look ? { show: look.show, ask: look.ask, wrong: look.wrong } : {});
+    const line = `Signed in as ${auth.email || "you"}.${go || process.env.XR_CHAINED ? " Starting Pilot…" : " Run xr to start."}`;
     if (look) look.done(line, true);
     else console.log(line);
   } catch (error) {
@@ -58,6 +58,7 @@ if (cmd === "--version" || cmd === "-v") {
     else console.error(said);
     process.exit(1);
   }
+  if (go) await startPilot([], readAuth());
 } else if (cmd === "logout") {
   clearAuth();
   console.log("Logged out on this computer. (Revoke the key on Xreacher's API keys page to end it everywhere.)");
@@ -74,9 +75,14 @@ if (cmd === "--version" || cmd === "-v") {
     process.exit(1);
   }
 } else {
+  await startPilot(args, readAuth());
+}
+
+/** Pi's TUI, after the switches Pi reads from the environment when it loads. */
+async function startPilot(argv: string[], auth: ReturnType<typeof readAuth>): Promise<void> {
   process.env.PI_CODING_AGENT_DIR ??= join(configDir(), "agent");
   process.env.PI_TELEMETRY ??= "0";
   process.env.PI_SKIP_VERSION_CHECK ??= "1";
   const { start } = await import("./start.js");
-  await start(args, readAuth());
+  await start(argv, auth);
 }

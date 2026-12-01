@@ -15,55 +15,49 @@ beforeEach(() => {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-function server(polls: Response[]) {
+/** A fake server: GET on the token endpoint is 405 (it exists), each POST takes the next answer. */
+function server(answers: Response[]) {
   const calls: string[] = [];
   const f = (async (url: string, init: any) => {
     calls.push(`${init.method} ${url}${init.body ? ` ${init.body}` : ""}`);
-    if (url.endsWith("/api/pilot/device"))
-      return json({ deviceCode: "xdc_secret", userCode: "BCDF-GHJK", verificationPath: "/pilot/device", interval: 3, expiresIn: 600 });
-    return polls.shift()!;
+    if (init.method === "GET") return new Response("", { status: 405 });
+    return answers.shift()!;
   }) as any;
   return { f, calls };
 }
 
-const quiet = { log: () => {}, open: () => {}, sleep: async () => {}, copy: () => false };
+/** Pastes these, in order (then gives up). */
+const paste = (...codes: string[]) => async () => codes.shift() ?? null;
+const quiet = { log: () => {}, open: () => {}, show: () => {}, wrong: () => {} };
 
 describe("xr login", () => {
-  it("shows the code, polls, and keeps the token readable by the user only", async () => {
-    const { f, calls } = server([json({ status: "pending" }), json({ token: "xrk_live_abc", email: "me@x.com" })]);
+  it("opens the code page, trades the pasted code for a token and keeps it readable by the user only", async () => {
+    const { f, calls } = server([json({ token: "xrk_live_abc", email: "me@x.com" })]);
     const opened: string[] = [];
-    const lines: string[] = [];
-    const auth = await login("https://dev.x.test", { ...quiet, fetchImpl: f, open: (u) => opened.push(u), log: (l) => lines.push(l) });
+    const auth = await login("https://dev.x.test", { ...quiet, fetchImpl: f, open: (u) => opened.push(u), ask: paste(" bcdf-ghjk-lmnp-qrst \n") });
     expect(opened).toEqual(["https://dev.x.test/pilot/device"]);
-    expect(lines.join("\n")).toContain("BCDF-GHJK");
-    expect(calls[1]).toBe('POST https://dev.x.test/api/pilot/device/token {"deviceCode":"xdc_secret"}');
+    expect(calls).toEqual(["GET https://dev.x.test/api/pilot/device/token", 'POST https://dev.x.test/api/pilot/device/token {"code":"bcdf-ghjk-lmnp-qrst"}']);
     expect(auth).toEqual({ host: "https://dev.x.test", token: "xrk_live_abc", email: "me@x.com" });
     expect(readAuth()).toEqual(auth);
     expect(statSync(authPath()).mode & 0o777).toBe(0o600);
   });
 
-  it("copies the code when it can, so the browser only needs a paste", async () => {
-    const copied: string[] = [];
-    const lines: string[] = [];
-    const copy = (t: string) => (copied.push(t), true);
-    await login("https://x.test", { ...quiet, copy, fetchImpl: server([json({ token: "xrk_live_abc" })]).f, log: (l) => lines.push(l) });
-    expect(copied).toEqual(["BCDF-GHJK"]);
-    expect(lines.join("\n")).toContain("BCDF-GHJK (copied)");
-    expect(lines.join("\n")).toContain("paste the code there");
+  it("asks again after a wrong or used code, and stops when nothing is pasted", async () => {
+    const said: string[] = [];
+    const { f } = server([json({ error: "invalid_code" }, 400), json({ token: "xrk_live_2", email: "" })]);
+    const auth = await login("https://x.test", { ...quiet, fetchImpl: f, wrong: (w) => said.push(w), ask: paste("OLD", "NEW") });
+    expect(said).toEqual(["That code didn't work: each one works once, for 10 minutes. Refresh the page and paste the new code."]);
+    expect(auth.token).toBe("xrk_live_2");
+    await expect(login("https://x.test", { ...quiet, fetchImpl: server([]).f, ask: paste() })).rejects.toThrow("No code pasted");
   });
 
   it("says what is wrong when the server can't be reached or has no sign-in", async () => {
     const down = (async () => {
       throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
     }) as any;
-    await expect(login("http://127.0.0.1:1", { ...quiet, fetchImpl: down })).rejects.toThrow("Couldn't reach http://127.0.0.1:1 (ECONNREFUSED)");
+    await expect(login("http://127.0.0.1:1", { ...quiet, fetchImpl: down, ask: paste("X") })).rejects.toThrow("Couldn't reach http://127.0.0.1:1 (ECONNREFUSED)");
     const missing = (async () => new Response("", { status: 404 })) as any;
-    await expect(login("https://x.test", { ...quiet, fetchImpl: missing })).rejects.toThrow("https://x.test has no Pilot sign-in yet");
-  });
-
-  it("stops on a refusal or an expired code", async () => {
-    await expect(login("https://x.test", { ...quiet, fetchImpl: server([json({ error: "access_denied" }, 400)]).f })).rejects.toThrow("refused");
-    await expect(login("https://x.test", { ...quiet, fetchImpl: server([json({ error: "expired_token" }, 400)]).f })).rejects.toThrow("expired");
+    await expect(login("https://x.test", { ...quiet, fetchImpl: missing, ask: paste("X") })).rejects.toThrow("https://x.test has no Pilot sign-in yet");
     expect(readAuth()).toBeNull();
   });
 });

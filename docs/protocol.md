@@ -4,16 +4,15 @@ Logged in, `xr` is a window onto the user's Pilot in the Xreacher cloud: the sam
 
 Every request carries `Authorization: Bearer <token>`, the token from `xr login` (stored in `~/.xreacher/auth.json`, mode 0600). A `401` means the token is missing, revoked or expired: run `xr login` again.
 
-## Login (device code)
+## Login (pasted code)
 
-1. `POST /api/pilot/device` (no auth) answers
-   `{ deviceCode, userCode, verificationPath, interval, expiresIn }`.
-2. The CLI shows `userCode` and opens `<host><verificationPath>`. The user, signed in, types the code there and approves it (the page never takes the code from the link).
-3. The CLI polls `POST /api/pilot/device/token` with `{ deviceCode }` every `interval` seconds:
-   - `{ status: "pending" }`: not approved yet.
-   - `{ token, email }`: done (once; the code is then used up).
-   - `400 { error: "access_denied" }`: refused in the browser.
-   - `400 { error: "expired_token" }`: too late (`expiresIn`, 10 minutes) or already used.
+1. The CLI opens `<host>/pilot/device`. The user, signed in (or after signing up free), gets a one-time code there, like `BCDF-GHJK-LMNP-QRST`, with a Copy button. It works once, for 10 minutes; the server keeps only its hash.
+2. The user pastes it into the terminal. The CLI sends `POST /api/pilot/device/token` with `{ code }` (no auth, limited per IP):
+   - `{ token, email }`: signed in (the code is then used up).
+   - `400 { error: "invalid_code" }`: wrong, used or too old. The CLI asks again.
+   - `429`: too many tries; wait a minute.
+
+The code only ever shows to the account it signs in, so a link can't approve someone else's terminal. `echo CODE | xr login` works too.
 
 The token is an Xreacher API key (`xrk_live_...`). It shows on the API keys page as "Xreacher CLI" and can be revoked there.
 
