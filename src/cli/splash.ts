@@ -143,7 +143,23 @@ export const T = {
 
 type Pt = { c: number; r: number; x: number; y: number; born: number; port?: boolean; reply?: boolean; relay?: boolean; hit: number; depth?: number };
 type Cell = { c: number; r: number; lit: number; calm: number; p: number };
-type Edge = { a: Pt; b: Pt; len: number; tree?: boolean; dir?: Pt; depth?: number; grow?: number; grown?: number; pulsed?: boolean; cells: Cell[] };
+type Edge = {
+  a: Pt;
+  b: Pt;
+  len: number;
+  tree?: boolean;
+  dir?: Pt;
+  depth?: number;
+  grow?: number;
+  grown?: number;
+  pulsed?: boolean;
+  cells: Cell[];
+  /** After the intro: a message every `per` s from `ph`, `trv` s on the way; with `replies`, every other one comes back (mint). */
+  per?: number;
+  ph?: number;
+  trv?: number;
+  replies?: boolean;
+};
 type Pulse = { e: Edge; start: number; end: number };
 type Star = { c: number; r: number; near: boolean; born: number; phase: number; drift: number };
 export type Scene = ReturnType<typeof buildScene>;
@@ -306,19 +322,22 @@ export function buildScene(W: number, H: number, { compact = false, seed = 20261
     const near = rnd() < 0.3;
     dust.push({ c, r, near, born: rnd() * 0.6, phase: rnd() * 6.28, drift: near ? 7 : 3 });
   }
+  // After the intro (as install.sh while npm runs): each link that carried a message sends one now and then.
+  for (const e of edges) if (e.pulsed) (e.per = 5 + rnd() * 6), (e.ph = rnd() * e.per), (e.trv = e.len / 45), (e.replies = rnd() < 0.3);
   return { W, H, wmX, wmY, subY, ww, nodes, ports, edges, pulses, dust, blocked };
 }
 
 type Grid = [string, Tone | null, boolean][][];
 
 /** One canvas frame at t seconds: rows of [char, tone, bold] cells. */
-export function frame(scene: Scene, t: number): Grid {
+/** The sky at t seconds. `ambient`: past the intro it keeps living (messages out, some replies back, a glint) instead of going still. */
+export function frame(scene: Scene, t: number, ambient = false): Grid {
   const { W, H, wmX, wmY, subY, ww } = scene;
   const grid: Grid = Array.from({ length: H }, () => Array.from({ length: W }, () => [" ", null, false]));
   const put = (c: number, r: number, ch: string, tone: Tone, b = false) => {
     if (c >= 0 && c < W && r >= 0 && r < H) grid[r][c] = [ch, tone, b];
   };
-  const still = t >= T.end;
+  const still = t >= T.end && !ambient;
 
   // 1. Stars drift in from the right and settle.
   for (const d of scene.dust) {
@@ -348,7 +367,7 @@ export function frame(scene: Scene, t: number): Grid {
       mark(cell, g < 1 ? (cell.p > g - 0.15 ? "ice" : "edgeHi") : settled);
     }
   }
-  const heads: Cell[] = [];
+  const heads: [Cell, Tone][] = [];
   if (!still)
     for (const p of scene.pulses) {
       if (t < p.start || t > p.end + 0.25) continue;
@@ -360,14 +379,38 @@ export function frame(scene: Scene, t: number): Grid {
         if (col) mark(cell, col);
         if (d >= 0 && t <= p.end) front = cell;
       }
-      if (front) heads.push(front);
+      if (front) heads.push([front, "white"]);
+    }
+  // After the intro: a message now and then on each link it lit, out to the lead (it flares), on some a reply back (mint).
+  const flare = new Map<Pt, { since: number; mint: boolean }>();
+  if (ambient && t > T.end)
+    for (const e of scene.edges) {
+      if (!e.per) continue;
+      let v = t - T.end - e.ph!;
+      if (v < 0) continue;
+      const n = Math.floor(v / e.per);
+      v -= n * e.per;
+      if (v > e.trv! + 0.5) continue;
+      const back = !!e.replies && n % 2 === 1;
+      const head = (v / e.trv!) * e.len;
+      let front: Cell | null = null;
+      for (const cell of e.cells) {
+        const d = head - (back ? 1 - cell.p : cell.p) * e.len;
+        const col: Tone | null = d < 0 ? null : d < 5 ? (back ? "mint" : "ice") : d < 12 ? (back ? "mint" : "blue") : d < 20 ? "edgeHi" : null;
+        if (col) mark(cell, col);
+        if (d >= 0 && (!back || !front)) front = cell;
+      }
+      if (front && v <= e.trv!) heads.push([front, back ? "mint" : "white"]);
+      if (v > e.trv!) flare.set(back ? e.dir! : e.dir === e.a ? e.b : e.a, { since: v - e.trv!, mint: back });
     }
   for (const [k, m] of mask) put(k % W, Math.floor(k / W), String.fromCodePoint(0x2800 + m), tone.get(k)!);
-  for (const h of heads) put(h.c, h.r, "•", "white"); // the message itself
+  for (const [h, col] of heads) put(h.c, h.r, "•", col); // the message itself
 
   // 3. Ports and leads: appear, drift in, get a message (flare), maybe answer (mint).
   // A port with no lead on its side (narrow windows) stays hidden.
-  for (const p of scene.ports) if (t >= p.born && scene.edges.some((e) => e.a === p || e.b === p)) put(p.c, p.r, "◆", t >= p.hit ? "blue" : "edgeHi");
+  for (const p of scene.ports)
+    if (t >= p.born && scene.edges.some((e) => e.a === p || e.b === p))
+      put(p.c, p.r, "◆", flare.has(p) ? (flare.get(p)!.mint ? "mint" : "ice") : t >= p.hit ? "blue" : "edgeHi");
   for (const n of scene.nodes) {
     const age = t - n.born;
     if (age < 0) continue;
@@ -383,6 +426,8 @@ export function frame(scene: Scene, t: number): Grid {
       else (ch = "●"), (col = "blue");
       if (n.reply && since > 0.38) (ch = since < 0.62 && !still ? "✦" : "●"), (col = "mint");
     }
+    const f = flare.get(n);
+    if (f) (ch = "✦"), (col = f.mint ? (f.since < 0.15 ? "white" : "mint") : f.since < 0.12 ? "white" : f.since < 0.3 ? "ice" : "blue");
     put(c, n.r, ch, col);
   }
 
@@ -390,7 +435,10 @@ export function frame(scene: Scene, t: number): Grid {
   const tones: Tone[] = ["w0", "w1", "w2", "w3"];
   const [w0, w1] = T.wordIn;
   const [g0, g1] = T.glint;
-  const glintAt = ((t - g0) / (g1 - g0)) * (ww + 12) - 6;
+  // Once in the intro; after it, every 6 s.
+  const lap = (t - T.end - 3) % 6;
+  const glintAt =
+    !still && t > g0 && t < g1 ? ((t - g0) / (g1 - g0)) * (ww + 12) - 6 : ambient && t > T.end + 3 && lap < 0.4 ? (lap / 0.4) * (ww + 12) - 6 : -99;
   for (let r = 0; r < 4; r++)
     for (let c = 0; c < ww; c++) {
       const ch = WORDMARK[r][c];
@@ -398,7 +446,7 @@ export function frame(scene: Scene, t: number): Grid {
       const age = t - (w0 + ((w1 - w0) * c) / ww);
       if (age < 0) continue;
       let col: Tone = age < 0.05 ? "white" : age < 0.14 ? "ice" : tones[r];
-      if (!still && t > g0 && t < g1 && Math.abs(c + r * 1.5 - glintAt) < 1.6) col = "white";
+      if (Math.abs(c + r * 1.5 - glintAt) < 1.6) col = "white";
       put(wmX + c, wmY + r, ch, col, true);
     }
 
@@ -513,7 +561,7 @@ export function header({ rows = () => 40, info, paint, narrowOnly = false }: { r
   let scene: Scene | null = null;
   let sized = { rows: -1, H: 0 };
   return {
-    render(width: number, t: number): string[] {
+    render(width: number, t: number, ambient = false): string[] {
       if (sized.rows !== rows()) {
         const below = info.choosing ? choice(width, 0, paint).length + 3 : info.mode === "cloud" ? 4 : 5; // + Pi's footer
         const room = rows() - 2 - hud(width, 99, info, paint).length - below;
@@ -523,7 +571,7 @@ export function header({ rows = () => 40, info, paint, narrowOnly = false }: { r
       const W = Math.min(width, 160);
       if (!scene || scene.W !== W || scene.H !== sized.H) scene = buildScene(W, sized.H, { compact: sized.H < 11 });
       const pad = " ".repeat(Math.floor((width - W) / 2));
-      return [...toAnsi(frame(scene, t), paint).map((l) => (l ? pad + l : l)), "", ...hud(width, t, info, paint)];
+      return [...toAnsi(frame(scene, t, ambient), paint).map((l) => (l ? pad + l : l)), "", ...hud(width, t, info, paint)];
     },
   };
 }
@@ -647,15 +695,24 @@ export function mountSplash(ctx: ExtensionContext, info: SplashInfo, opts: { ani
     const fits = tui.terminal.rows >= h.render(tui.terminal.columns, 99).length + 7;
     if (animate && fits) {
       t0 = performance.now() - startAt() * 1000;
+      let tick = 0;
+      // The intro, then the sky keeps living while it is on screen. It goes still for good once
+      // the chat would push it off (redrawing above the screen makes Pi repaint everything).
       timer = setInterval(() => {
-        if ((performance.now() - t0) / 1000 >= T.end || tui.render(tui.terminal.columns).length > tui.terminal.rows) stop();
-        else tui.requestRender();
+        const t = (performance.now() - t0) / 1000;
+        if (t >= T.end) land();
+        if (tui.render(tui.terminal.columns).length > tui.terminal.rows) stop();
+        else if (t < T.end || ++tick % 2 === 0) tui.requestRender(); // 20 fps intro, 10 after
       }, 50);
       timer.unref?.();
-      unhook = ui.onTerminalInput(() => (stop(), undefined)); // any key skips; the key still goes to Pi
+      // Any key skips the intro (the key still goes to Pi); the sky carries on.
+      unhook = ui.onTerminalInput(() => {
+        if ((performance.now() - t0) / 1000 < T.end) t0 = performance.now() - T.end * 1000;
+        return undefined;
+      });
     } else land();
     return {
-      render: (width: number) => ["", ...h.render(width, timer ? (performance.now() - t0) / 1000 : 99)],
+      render: (width: number) => ["", ...h.render(width, timer ? (performance.now() - t0) / 1000 : 99, !!timer)],
       invalidate() {},
       dispose: () => {
         if (timer) clearInterval(timer);

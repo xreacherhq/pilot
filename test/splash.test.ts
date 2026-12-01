@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { colorMode, header, mountSplash, painter, workingFrames, choice, type SplashInfo } from "../src/cli/splash.js";
+import { buildScene, colorMode, frame, header, mountSplash, painter, T, workingFrames, choice, type SplashInfo } from "../src/cli/splash.js";
 import { preparePi } from "../src/cli/start.js";
 import { tmp } from "./tmp.js";
 
@@ -87,7 +87,7 @@ describe("the splash in Pi", () => {
     Object.defineProperty(process.stdout, "isTTY", { value: isTTY, configurable: true });
     const seen = { renders: 0, hooks: 0, title: "", frames: [] as string[] };
     let component: any;
-    const tui = { terminal: { rows: 40, columns: 120 }, requestRender: () => seen.renders++, render: () => [] };
+    const tui = { terminal: { rows: 40, columns: 120 }, requestRender: () => seen.renders++, render: (): string[] => [] };
     const ui = {
       theme: { name: "xreacher", getColorMode: () => "truecolor" },
       setTitle: (t: string) => (seen.title = t),
@@ -96,24 +96,39 @@ describe("the splash in Pi", () => {
       setHeader: (f: any) => (component = f(tui)),
       onTerminalInput: () => (seen.hooks++, () => {}),
     };
-    return { ctx: { ui, mode: "tui" } as any, seen, render: () => component.render(120) as string[], dispose: () => component.dispose() };
+    return { ctx: { ui, mode: "tui" } as any, seen, tui, render: () => component.render(120) as string[], dispose: () => component.dispose() };
   }
   const info = (): SplashInfo => ({ mode: "cloud", version: "0.1.0", email: "you@example.com", folder: "~/outbound" });
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  it("animates in a colour terminal, then stops for good", async () => {
+  it("animates in a colour terminal and keeps living, until the chat would push it off screen", async () => {
     const p = pi(true);
     const s = mountSplash(p.ctx, info(), { animate: true });
-    expect(p.seen.hooks).toBe(1); // any key skips
+    expect(p.seen.hooks).toBe(1); // any key skips the intro
     await wait(200);
     expect(p.seen.renders).toBeGreaterThan(1);
     expect(p.seen.title).toBe("xr — ~/outbound");
     expect(p.seen.frames).toHaveLength(9);
-    p.dispose();
+    // The chat grows past the screen: it goes still for good.
+    p.tui.render = () => Array.from({ length: 60 }, () => "");
     await s.landed;
+    await wait(120);
     const after = p.seen.renders;
     await wait(150);
     expect(p.seen.renders).toBe(after);
+    p.dispose();
+  });
+
+  it("keeps the sky moving after the intro only while it plays (ambient), else it stays still", () => {
+    const scene = buildScene(120, 11);
+    const text = (g: ReturnType<typeof frame>) => g.map((row) => row.map((c) => c[0] + (c[1] ?? "")).join("")).join("\n");
+    const still = [T.end + 5, T.end + 6.3, T.end + 9.1].map((t) => text(frame(scene, t)));
+    expect(new Set(still).size).toBe(1);
+    const moving = Array.from({ length: 40 }, (_, i) => text(frame(scene, T.end + 1 + i * 0.25, true)));
+    expect(new Set(moving).size).toBeGreaterThan(20);
+    // A message out, a flare, and somewhere a reply back in mint.
+    expect(moving.some((m) => m.includes("✦ice") || m.includes("✦white"))).toBe(true);
+    expect(moving.some((m) => m.includes("mint"))).toBe(true);
   });
 
   it("shows the last frame at once without a terminal, with NO_COLOR or XREACHER_NO_ANIM", async () => {
