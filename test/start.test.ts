@@ -53,6 +53,32 @@ describe("Pi's messages with node_modules paths", () => {
   });
 });
 
+describe("the / list signed in", () => {
+  it("is Pilot's commands, not Pi's session tools", async () => {
+    const { cloudCommandPalette } = await import("../src/cli/start.js");
+    const commands = [
+      { name: "tree", description: "Navigate session tree (switch branches)" },
+      { name: "share", description: "Share session via a Radius artifact or a GitHub gist" },
+      { name: "bug", description: "Report a bug to the Pi developers" },
+      { name: "model", description: "Select model (opens selector UI)", argumentHint: "<provider/model>" },
+      { name: "resume", description: "Resume another session" },
+      { name: "new", description: "Start a new session" },
+      { name: "chats", description: "Pick one of your Pilot chats" },
+      { value: "review", description: "a prompt template" },
+    ];
+    const proto: any = { createBaseAutocompleteProvider: () => ({ commands }) };
+    cloudCommandPalette(proto);
+    cloudCommandPalette(proto); // twice is the same as once
+    const { commands: shown } = proto.createBaseAutocompleteProvider();
+    expect(shown.map((c: any) => c.name ?? c.value)).toEqual(["resume", "new", "chats", "review"]);
+    expect(shown[0].description).toBe("Back into one of your Pilot chats");
+    expect(shown[1].description).toBe("Start a fresh chat");
+    // The template keeps its own wording; /chats keeps Pilot's.
+    expect(shown[2].description).toBe("Pick one of your Pilot chats");
+    expect(shown[3].description).toBe("a prompt template");
+  });
+});
+
 describe("/login", () => {
   const mode = (pick: (options: string[]) => string | undefined) => {
     const did: string[] = [];

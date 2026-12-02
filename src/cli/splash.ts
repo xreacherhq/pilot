@@ -522,7 +522,7 @@ export function hud(width: number, t: number, info: SplashInfo, paint: Paint): s
   }
   lines.push(row("folder", `${paint("text", info.folder)}${sep}${paint("muted", "tools can't leave this folder")}`));
   const keys = cloud
-    ? [["/threads", "chats"], ["/", "commands"], ["!", "shell"], ["esc", "stop"]]
+    ? [["/chats", "chats"], ["/resume", "older"], ["!", "shell"], ["esc", "stop"]]
     : [["/model", "switch"], ["/", "commands"], ["!", "shell"], ["esc", "stop"]];
   lines.push(row("keys", keys.map(([k, v]) => `${paint("blue", k)} ${paint("muted", v)}`).join("   ")));
   if (info.choosing) lines.length = 1;

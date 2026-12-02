@@ -407,4 +407,46 @@ describe("resuming an older chat", () => {
     expect(await run((o) => o[0])).toMatchObject({ conversationId: undefined, newThread: true });
     expect(await run(() => undefined)).toEqual(expect.objectContaining({ newThread: true }));
   });
+
+  it("Pilot's chats are what /resume (and ctrl+r) shows, not Pi's empty session list", async () => {
+    const { cloudResumeList } = await import("../src/cli/cloud.js");
+    const driver: any = { newThread: true, close: () => {} };
+    let piList = 0;
+    let picked: string[] = [];
+    const proto: any = {
+      showSessionSelector: async () => {
+        piList++;
+      },
+      showExtensionSelector: async (title: string, options: string[]) => {
+        picked = [title, ...options];
+        return options[2];
+      },
+      showStatus: () => {},
+      showError: (text: string) => picked.push(text),
+    };
+    cloudResumeList(api, driver, proto);
+    await proto.showSessionSelector.call(proto);
+    expect(piList).toBe(0);
+    expect(picked[0]).toBe("Pilot chats (★ = main thread)");
+    expect(picked).toContain("1. Sales coaches LinkedIn");
+    expect(driver).toMatchObject({ conversationId: "t9", newThread: false });
+  });
+
+  it("a cloud that can't be reached says so instead of showing Pi's list", async () => {
+    const { cloudResumeList } = await import("../src/cli/cloud.js");
+    let piList = 0;
+    const said: string[] = [];
+    const proto: any = {
+      showSessionSelector: async () => {
+        piList++;
+      },
+      showExtensionSelector: async () => undefined,
+      showStatus: () => {},
+      showError: (text: string) => said.push(text),
+    };
+    cloudResumeList({ threads: async () => Promise.reject(new Error("offline")) } as any, { newThread: true, close: () => {} }, proto);
+    await proto.showSessionSelector.call(proto);
+    expect(piList).toBe(0);
+    expect(said).toEqual(["Couldn't load your chats. Try /resume again."]);
+  });
 });

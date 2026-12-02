@@ -7,7 +7,7 @@ import {
   type SimpleStreamOptions,
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import type { ExtensionAPI, ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import { InteractiveMode, type ExtensionAPI, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { sliceByColumn, Text, visibleWidth } from "@earendil-works/pi-tui";
 
 import { BRIDGE_TOOLS, CloudApi, type CloudEvent, type TurnRequest, type WakeupList } from "../core/protocol.js";
@@ -296,6 +296,33 @@ export async function continueLatest(
   notify(`Continuing: ${last.title}`);
 }
 
+/**
+ * `/resume` (and ctrl+r) inside xr: Pi answers it before extensions are asked,
+ * with its own session list, which is empty signed in (the chats live on the
+ * server). Signed in, it picks Pilot's chats instead, the same list as /threads.
+ */
+export function cloudResumeList(
+  api: Pick<CloudApi, "threads">,
+  driver: Pick<CloudDriver, "conversationId" | "newThread" | "close">,
+  proto: any = InteractiveMode.prototype,
+): void {
+  if (proto.showSessionSelector?.xreacherChats) return;
+  proto.showSessionSelector = Object.assign(
+    async function (this: any) {
+      try {
+        await pickChat(api, driver, {
+          select: (title: string, options: string[]) => this.showExtensionSelector(title, options),
+          notify: (text: string) => this.showStatus(text),
+        });
+      } catch {
+        // A dead server is not a reason to fall back to Pi's empty list.
+        this.showError("Couldn't load your chats. Try /resume again.");
+      }
+    },
+    { xreacherChats: true },
+  );
+}
+
 export function cloudExtension(
   auth: Auth,
   cwd: string,
@@ -303,6 +330,7 @@ export function cloudExtension(
   opts: { resume?: "last" | "pick" } = {},
 ): ExtensionFactory {
   const driver = new CloudDriver(api, { cwd, os: process.platform, tools: OFFERED });
+  cloudResumeList(api, driver);
   // What will bring Pilot back, for the footer: one request at a time; an error keeps what shows, an older server (404) shows nothing,
   // a dead key (revoked or expired: 401) shows nothing and stops asking.
   let wakeups: WakeupList | null = null;
@@ -395,9 +423,9 @@ export function cloudExtension(
         ),
     });
 
-    for (const name of ["resume", "threads"])
+    for (const name of ["chats", "threads"])
       pi.registerCommand(name, {
-        description: "Resume an older Pilot chat, or start a new one; the same chats as the web app",
+        description: "Pick one of your Pilot chats to continue, or start a new one (the same chats as the web app)",
         handler: async (_args, ctx) => pickChat(api, driver, ctx.ui as any),
       });
 

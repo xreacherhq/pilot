@@ -112,6 +112,55 @@ export function preparePi(agentDir: string): void {
 }
 
 /** Logged in, xr's --continue/-c (the latest chat) and --resume/-r (pick one) are about cloud chats, not Pi's local sessions. */
+const CLOUD_HIDDEN = new Set([
+  "tree",
+  "scoped-models",
+  "export",
+  "import",
+  "share",
+  "bug",
+  "changelog",
+  "fork",
+  "clone",
+  "trust",
+  "reload",
+  "model",
+  "thinking",
+]);
+const CLOUD_WORDS: Record<string, string> = {
+  resume: "Back into one of your Pilot chats",
+  new: "Start a fresh chat",
+  compact: "Shrink this chat's context; Pilot keeps working",
+  copy: "Copy Pilot's last message",
+  name: "Name this chat",
+  session: "This chat: where it runs and what it cost",
+  settings: "Settings: theme, keys, editor",
+  hotkeys: "Keyboard shortcuts",
+  login: "Sign in to Xreacher, or add your own model key",
+  logout: "Sign out on this machine",
+  quit: "Quit xr",
+};
+
+/** The "/" list signed in: Pi's own commands mostly manage local coding sessions, which xr doesn't keep. */
+export function cloudCommandPalette(proto: any = InteractiveMode.prototype): void {
+  if (proto.createBaseAutocompleteProvider?.xreacher) return;
+  const build = proto.createBaseAutocompleteProvider;
+  proto.createBaseAutocompleteProvider = Object.assign(
+    function (this: unknown) {
+      const provider = build.call(this);
+      const list = provider?.commands;
+      if (Array.isArray(list)) {
+        const name = (c: any) => (typeof c?.name === "string" ? c.name : typeof c?.value === "string" ? c.value : "");
+        const keep = list.filter((c: any) => !CLOUD_HIDDEN.has(name(c)));
+        for (const c of keep) if (CLOUD_WORDS[name(c)]) c.description = CLOUD_WORDS[name(c)];
+        list.splice(0, list.length, ...keep);
+      }
+      return provider;
+    },
+    { xreacher: true },
+  );
+}
+
 export function resumeFlag(args: string[]): { resume?: "last" | "pick"; rest: string[] } {
   const has = (...names: string[]) => args.some((a) => names.includes(a));
   const resume = has("-c", "--continue") ? "last" : has("-r", "--resume") ? "pick" : undefined;
@@ -127,6 +176,7 @@ export async function start(args: string[], auth: Auth | null): Promise<void> {
   const cwd = process.cwd();
   const bridge = bridgeExtension(new Fence(cwd));
   if (auth) {
+    cloudCommandPalette();
     const { resume, rest } = resumeFlag(args);
     await main(["--provider", "xreacher", "--model", "pilot", "--no-session", "--tools", CLOUD_TOOLS, ...rest], {
       extensionFactories: [
