@@ -6,7 +6,7 @@ import { getAgentDir, InteractiveMode, main } from "@earendil-works/pi-coding-ag
 
 import { Fence } from "../bridge/fence.js";
 import { bridgeExtension } from "../bridge/tools.js";
-import { readAuth, type Auth } from "./auth.js";
+import { defaultHost, readAuth, type Auth } from "./auth.js";
 import { cloudExtension } from "./cloud.js";
 import { localExtension, xreacherSignIn } from "./local.js";
 
@@ -134,7 +134,7 @@ const CLOUD_WORDS: Record<string, string> = {
   copy: "Copy Pilot's last message",
   name: "Name this chat",
   session: "This chat: where it runs and what it cost",
-  settings: "Settings: theme, keys, editor",
+  settings: "Settings: theme, account, server",
   hotkeys: "Keyboard shortcuts",
   login: "Sign in to Xreacher, or add your own model key",
   logout: "Sign out on this machine",
@@ -161,6 +161,68 @@ export function cloudCommandPalette(proto: any = InteractiveMode.prototype): voi
   );
 }
 
+/**
+ * `/settings` signed in: Pi's 33 rows are almost all about local coding sessions
+ * (compaction, image limits, trust, fullscreen). Pilot keeps the ones that mean
+ * something: its look, its accounts, its server.
+ */
+export function cloudSettings(
+  proto: any = InteractiveMode.prototype,
+  account: () => Auth | null = readAuth,
+  host: () => string | null = () => null,
+): void {
+  if (proto.showSettingsSelector?.xreacher) return;
+  const choose = (mode: any, title: string, options: string[]) => mode.showExtensionSelector(title, options);
+  const menu = (mode: any) => {
+    const auth = account();
+    const themes = mode.themeController.getThemeSelection() === "xreacher-light/xreacher" ? "Light / dark with the terminal" : "One theme on any terminal";
+    return {
+      auth,
+      options: [
+        `Theme: ${themes}`,
+        `Account: ${auth ? auth.email || "signed in" : "not signed in"}`,
+        `Server: ${host() || defaultHost()}`,
+        "Keyboard shortcuts",
+      ],
+    };
+  };
+  const show = async function (this: any) {
+    const { auth, options } = menu(this);
+    const pick = await choose(this, "Xreacher Pilot settings", options);
+    if (!pick) return;
+    if (pick === options[0]) {
+      const now = this.themeController.getThemeSelection();
+      const auto = now === "xreacher-light/xreacher";
+      const say = await choose(this, "Theme", [
+        `Follow the terminal${auto ? "  (now)" : ""}`,
+        `Always dark${!auto && now === "xreacher" ? "  (now)" : ""}`,
+        `Always light${!auto && now === "xreacher-light" ? "  (now)" : ""}`,
+      ]);
+      if (!say) return;
+      const setting = say.startsWith("Follow") ? "xreacher-light/xreacher" : say.startsWith("Always dark") ? "xreacher" : "xreacher-light";
+      this.themeController.setThemeSetting(setting);
+      const manager = this.settingsManager;
+      if (manager && manager.getTheme() !== setting) manager.setTheme(setting);
+      return this.showStatus(`Theme: ${say.replace("  (now)", "")}`);
+    }
+    if (pick === options[1]) {
+      if (auth) return this.showStatus(`Signed in to Xreacher as ${auth.email || "you"}. To switch account: xr logout, then xr login.`);
+      if (xreacherSignIn.start) xreacherSignIn.start();
+      else this.showStatus("Run xr login in your terminal to sign in.");
+      return;
+    }
+    if (pick === options[2]) return this.showStatus("The server this xr signs in to: change it with `xr config host <url>` in your terminal.");
+    return this.handleHotkeysCommand();
+  };
+  proto.showSettingsSelector = Object.assign(
+    async function (this: any) {
+      await show.call(this);
+      this.ui?.requestRender();
+    },
+    { xreacher: true },
+  );
+}
+
 export function resumeFlag(args: string[]): { resume?: "last" | "pick"; rest: string[] } {
   const has = (...names: string[]) => args.some((a) => names.includes(a));
   const resume = has("-c", "--continue") ? "last" : has("-r", "--resume") ? "pick" : undefined;
@@ -177,6 +239,7 @@ export async function start(args: string[], auth: Auth | null): Promise<void> {
   const bridge = bridgeExtension(new Fence(cwd));
   if (auth) {
     cloudCommandPalette();
+    cloudSettings(undefined, () => auth, () => auth.host);
     const { resume, rest } = resumeFlag(args);
     await main(["--provider", "xreacher", "--model", "pilot", "--no-session", "--tools", CLOUD_TOOLS, ...rest], {
       extensionFactories: [

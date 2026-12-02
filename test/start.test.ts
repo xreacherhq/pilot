@@ -117,6 +117,59 @@ describe("/login", () => {
   });
 });
 
+describe("/settings, signed in", () => {
+  const mode = (pick: (options: string[]) => string | undefined, theme = "xreacher-light/xreacher") => {
+    const did: string[] = [];
+    const proto: any = {
+      showSettingsSelector: () => did.push("pi settings"),
+      showExtensionSelector: async (title: string, options: string[]) => (did.push(`${title}: ${options.join(" | ")}`), pick(options)),
+      showStatus: (m: string) => did.push(`status ${m}`),
+      handleHotkeysCommand: () => did.push("hotkeys"),
+      themeController: {
+        getThemeSelection: () => theme,
+        setThemeSetting: (s: string) => did.push(`theme ${s}`),
+      },
+      settingsManager: { getTheme: () => undefined, setTheme: (s: string) => did.push(`saved ${s}`) },
+      ui: { requestRender: () => did.push("render") },
+    };
+    return { proto, did };
+  };
+  const on = async (proto: any) => {
+    const { cloudSettings } = await import("../src/cli/start.js");
+    const account = () => ({ host: "https://xreacher.com", token: "t", email: "me@x.com" });
+    cloudSettings(proto, account, () => "https://xreacher.com");
+    cloudSettings(proto, account, () => "https://xreacher.com"); // twice is the same as once
+  };
+
+  it("is Pilot's short list, and choosing the theme saves it", async () => {
+    const m = mode((o) => o[0]);
+    await on(m.proto);
+    await m.proto.showSettingsSelector();
+    // The theme row opens the look choices, not Pi's 33 settings.
+    expect(m.did[0]).toBe(
+      "Xreacher Pilot settings: Theme: Light / dark with the terminal | Account: me@x.com | Server: https://xreacher.com | Keyboard shortcuts",
+    );
+    expect(m.did).toContain("theme xreacher-light/xreacher");
+    expect(m.did).toContain("saved xreacher-light/xreacher");
+    expect(m.did).not.toContain("pi settings");
+  });
+
+  it("account, server and shortcuts do what they say", async () => {
+    const m = mode((o) => o[1]);
+    await on(m.proto);
+    await m.proto.showSettingsSelector();
+    expect(m.did).toContain("status Signed in to Xreacher as me@x.com. To switch account: xr logout, then xr login.");
+    const s = mode((o) => o[2]);
+    await on(s.proto);
+    await s.proto.showSettingsSelector();
+    expect(s.did).toContain("status The server this xr signs in to: change it with `xr config host <url>` in your terminal.");
+    const k = mode((o) => o[3]);
+    await on(k.proto);
+    await k.proto.showSettingsSelector();
+    expect(k.did).toContain("hotkeys");
+  });
+});
+
 describe("xr --continue / --resume, logged in", () => {
   it("are taken out for the cloud chats; Pi's other flags pass through", async () => {
     const { resumeFlag } = await import("../src/cli/start.js");
