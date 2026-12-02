@@ -27,7 +27,7 @@ The token is an Xreacher API key (`xrk_live_...`). It shows on the API keys page
   "message": "how are my campaigns?",
   "answers": { "<question id>": "<value>" },
   "approval": { "id": "<approvalId>", "decision": "approved" },
-  "bridge": { "cwd": "/Users/me/leads", "os": "darwin", "tools": ["ls", "read", "write", "edit", "bash", "aliasmode"] }
+  "bridge": { "cwd": "/Users/me/leads", "os": "darwin", "tools": ["ls", "read", "write", "edit", "bash", "aliasmode", "local_browser"] }
 }
 ```
 
@@ -51,7 +51,7 @@ Closing the stream (Esc, Ctrl+C) stops the turn in the cloud before its next ste
 
 ## Local tools (the bridge)
 
-Only a turn that sends `bridge` gets local tools, and only for that turn. Pilot sees them as `local_ls`, `local_read`, `local_write`, `local_edit`, `local_bash` and `local_aliasmode`. When it calls one, the stream sends
+Only a turn that sends `bridge` gets local tools, and only for that turn. Pilot sees them as `local_ls`, `local_read`, `local_write`, `local_edit`, `local_bash`, `local_aliasmode` and `local_browser`. When it calls one, the stream sends
 
 ```json
 {"type":"bridge","id":"8f1c...","tool":"read","args":{"path":"leads.csv"}}
@@ -71,6 +71,7 @@ The stream then carries on. Arguments follow Pi's own tools (pi-coding-agent 1.6
 | `edit` | `{ path, edits: [{ oldText, newText }] }` |
 | `bash` | `{ command, timeout? }` (seconds) |
 | `aliasmode` | `{ op: "list_profiles", search? }` or `{ op: "open_profile", profileId }` |
+| `local_browser` | `{ op: "open", url }`, `{ op: "read", offset? }`, `{ op: "extract", selector, fields?, next?, pages? }`, `{ op: "click", target }`, `{ op: "type", target, text, enter? }`, `{ op: "scroll", times? }`, `{ op: "close" }`, `{ op: "profiles" }`, `{ op: "new_profile", profile? }` |
 
 The CLI decides what runs: see "Local bridge" in the README. A refused call comes back with `isError: true` and the reason as text.
 

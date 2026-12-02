@@ -2,6 +2,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { browser } from "../browser/driver.js";
 import { clearAuth, configDir, defaultHost, readAuth, setHost } from "./auth.js";
 import { login } from "./login.js";
 
@@ -64,6 +65,23 @@ if (cmd === "--version" || cmd === "-v") {
 } else if (cmd === "logout") {
   clearAuth();
   console.log("Logged out on this computer. (Revoke the key on Xreacher's API keys page to end it everywhere.)");
+} else if (cmd === "browser") {
+  // The cloud sandbox runs this (`PILOT_BROWSER_LANE=cloud xr browser '<json>'`):
+  // AliasMode and the relay are in the same VM. On a computer it uses their own.
+  const fromArgs = args.slice(1).join(" ").trim();
+  const raw = fromArgs || (await new Promise<string>((resolve) => {
+    let text = "";
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (d) => (text += d)).on("end", () => resolve(text));
+  }));
+  try {
+    const lane = process.env.PILOT_BROWSER_LANE === "cloud" ? "cloud" : "local";
+    const relay = { host: "127.0.0.1", port: Number(process.env.PILOT_RELAY_PORT || 3128) };
+    console.log(await browser(JSON.parse(raw), lane === "cloud" ? { lane, relay } : { lane }));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
 } else if (cmd === "whoami") {
   const auth = readAuth();
   console.log(auth ? `${auth.email || "signed in"} on ${auth.host}` : "Not signed in (local mode). Run xr login.");

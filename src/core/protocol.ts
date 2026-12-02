@@ -4,7 +4,7 @@
  * call the cloud asks for arrives in that stream, and its result is POSTed back.
  */
 
-export const BRIDGE_TOOLS = ["ls", "read", "write", "edit", "bash", "aliasmode"] as const;
+export const BRIDGE_TOOLS = ["ls", "read", "write", "edit", "bash", "aliasmode", "local_browser"] as const;
 export type BridgeTool = (typeof BRIDGE_TOOLS)[number];
 
 /** POST /api/pilot/cli/turn */

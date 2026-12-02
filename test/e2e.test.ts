@@ -78,7 +78,7 @@ describe("xr -p, logged in, against a fake cloud", () => {
     expect(out.stderr).toBe("");
     expect(out.stdout).toContain("leads: read; env: refused");
     expect(out.code).toBe(0);
-    expect(turns).toEqual([{ message: "Import leads.csv", newThread: true, bridge: { cwd: expect.stringContaining("proj"), os: process.platform, tools: ["ls", "read", "write", "edit", "bash", "aliasmode"] } }]);
+    expect(turns).toEqual([{ message: "Import leads.csv", newThread: true, bridge: { cwd: expect.stringContaining("proj"), os: process.platform, tools: ["ls", "read", "write", "edit", "bash", "aliasmode", "local_browser"] } }]);
   }, 60_000);
 });
 
