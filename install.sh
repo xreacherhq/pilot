@@ -7,7 +7,9 @@
 # Checks for Node 22.19+, then installs the CLI with npm (or pnpm, or bun) while
 # a sky plays: stars are leads, they link up around the XREACHER wordmark in two
 # seconds, then messages keep running along the links and some leads answer until
-# the install is done. It never installs Node and never uses sudo.
+# the install is done. It never installs Node and never uses sudo: when npm's cache
+# or its global folder belongs to root (an old `sudo npm`, or Node from the macOS
+# pkg / a distro), it uses a cache and a folder (~/.local) of the user's own.
 # Windows (PowerShell): npm install -g xreacher
 #
 # Until the npm release (npm still holds the 0.0.1 placeholder), or with
@@ -31,7 +33,7 @@ PAL_LIGHT='dust:180;195;206:250 dust2:140;162;178:109 deep:178;210;228:153 edge:
 # ── What can this terminal do? ──────────────────────────────────────────────────────
 setup() {
   ESC=$(printf '\033')
-  pid= log= src= tty_saved= cache_tmp=
+  pid= log= src= tty_saved= cache_tmp= own_prefix= prefix_note=
   tty=0
   [ -t 1 ] && tty=1
   color=none
@@ -536,6 +538,22 @@ checks() {
   pm_v=$("$pm" -v 2>/dev/null </dev/null) || pm_v=
 }
 
+# Puts ~/.local/bin on the PATH for the user's next terminal (their shell's rc file).
+# Prints the rc file's name; fails when it has nowhere to write the line.
+add_path() {
+  d="$HOME/.local/bin"
+  case ":$PATH:" in *":$d:"*) return 0 ;; esac
+  case ${SHELL##*/} in
+    zsh) rc="$HOME/.zshrc" line='export PATH="$HOME/.local/bin:$PATH"' ;;
+    fish) rc="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish" line='fish_add_path "$HOME/.local/bin"' ;;
+    bash) rc="$HOME/.bashrc" line='export PATH="$HOME/.local/bin:$PATH"' ;;
+    *) rc="$HOME/.profile" line='export PATH="$HOME/.local/bin:$PATH"' ;;
+  esac
+  [ -d "$(dirname "$rc")" ] || return 1
+  grep -qF "$line" "$rc" 2>/dev/null || { printf '\n# Xreacher Pilot\n%s\n' "$line" >>"$rc"; } 2>/dev/null || return 1
+  printf '%s\n' "${rc#"$HOME"/}"
+}
+
 # An old `sudo npm` can leave files in npm's cache owned by root. npm then stops
 # with EACCES/EEXIST before it installs anything ("File exists: .../_cacache/...").
 # True when the cache holds an entry this user does not own, so we use one of our own.
@@ -673,21 +691,19 @@ main() {
   setup
   if [ -n "${XR_ART_AT:-}" ]; then art_at; return; fi
   checks
-  # npm's global folder must be writable (system Node on Linux often isn't): say so now, not after a build.
+  # npm's global folder must be writable (system Node on macOS/Linux often isn't, when Node
+  # came from the official package or the distro). Rather than stop and ask for sudo, use a
+  # folder of the user's own: set it in npm's config, so later `npm i -g` works too, and add
+  # it to their PATH at the end.
   if [ "$pm" = npm ]; then
     gp=$(npm prefix -g 2>/dev/null </dev/null) || gp=
     if [ -d "$gp" ] && ! { [ -w "$gp/lib/node_modules" ] || { [ ! -e "$gp/lib/node_modules" ] && [ -w "$gp" ]; }; }; then
-      cat >&2 <<MSG
-npm installs global packages into $gp, which needs sudo on this computer.
-Use Node from nvm, fnm or brew, or give npm a folder of your own:
-
-  npm config set prefix ~/.local
-  export PATH="\$HOME/.local/bin:\$PATH"     (add this line to ~/.bashrc or ~/.zshrc too)
-
-Then run this again:
-  curl -fsSL $INSTALL_URL | sh
-MSG
-      exit 1
+      # Install into a folder of the user's own instead of asking for sudo. Saved in npm's
+      # config so later `npm i -g` works too; the PATH line goes in at the end.
+      npm config set prefix "$HOME/.local" >/dev/null 2>&1 </dev/null || prefix_note=1
+      own_prefix=1
+      npm_config_prefix="$HOME/.local"
+      export npm_config_prefix
     fi
   fi
   preview=0
@@ -752,7 +768,10 @@ MSG
   fi
   ok "Installed xreacher${ver:+ $ver}" "${took}s"
   [ -n "$cache_tmp" ] && note "npm's cache has files owned by root: this install used a temporary cache"
+  [ -n "$prefix_note" ] && note "npm could not save the new folder; set it yourself: npm config set prefix ~/.local"
   if [ "$on_path" = 1 ]; then ok "xr and xreacher are on your PATH"
+  elif [ -n "$own_prefix" ] && f=$(add_path); then ok "~/.local/bin is on your PATH for new terminals ($f)"
+  elif [ -n "$own_prefix" ]; then note "Add this line to your shell profile:  export PATH=\"\$HOME/.local/bin:\$PATH\""
   elif command -v xr >/dev/null 2>&1; then note "Another xr comes first on your PATH: $(command -v xr)"
   elif [ "$pm" = bun ]; then note "Add $(bun pm bin -g 2>/dev/null </dev/null) to your PATH, then open a new terminal"
   else note "Open a new terminal so xr is on your PATH"; fi
