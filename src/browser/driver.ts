@@ -337,13 +337,23 @@ export async function browser(rawArgs: BrowserArgs, deps: Deps = {}): Promise<st
       browserCdp.close();
     }
     if (!targetId) throw new Error("The browser did not open a tab.");
-    // The new target's own websocket: the page domain answers there (a browser-level session hangs).
-    const list = await (await fetchImpl(`http://127.0.0.1:${port}/json/list`)).json() as any[];
-    const target = list.find((t) => t.id === targetId) ?? list.filter((t) => t.type === "page").at(-1);
+    // The new target's own websocket: the page domain answers there (a browser-level
+    // session hangs). The tab can take a moment to appear in the list; an old tab
+    // must never answer for it, so wait for its id, then make sure it shows the url.
+    let target: any;
+    let list: any[] = [];
+    for (let i = 0; i < 25 && !target; i++) {
+      list = (await (await fetchImpl(`http://127.0.0.1:${port}/json/list`)).json()) as any[];
+      target = list.find((t) => t.id === targetId);
+      if (!target) await sleep(200);
+    }
+    target ??= list.filter((t) => t.type === "page" && !/^(chrome|devtools):/i.test(t.url || "")).at(-1);
     if (!target?.webSocketDebuggerUrl) throw new Error("The new tab has no debug address.");
     const cdp = await connectCdp(target.webSocketDebuggerUrl, WS);
     await cdp.send("Page.enable").catch(() => {});
     await cdp.send("Runtime.enable").catch(() => {});
+    const here = await cdp.send("Runtime.evaluate", { expression: "location.href", returnByValue: true }).then((r) => r?.result?.value).catch(() => null);
+    if (here !== url) await cdp.send("Page.navigate", { url }).catch(() => {});
     return cdp;
   };
 
