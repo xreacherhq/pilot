@@ -31,7 +31,7 @@ PAL_LIGHT='dust:180;195;206:250 dust2:140;162;178:109 deep:178;210;228:153 edge:
 # ── What can this terminal do? ──────────────────────────────────────────────────────
 setup() {
   ESC=$(printf '\033')
-  pid= log= src= tty_saved=
+  pid= log= src= tty_saved= cache_tmp=
   tty=0
   [ -t 1 ] && tty=1
   color=none
@@ -121,6 +121,7 @@ cleanup() {
   if [ -n "$pid" ]; then kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null; pid=; fi
   if [ -n "$log" ]; then rm -f "$log"; log=; fi
   if [ -n "$src" ]; then rm -rf "$src"; src=; fi
+  if [ -n "$cache_tmp" ]; then rm -rf "$cache_tmp"; cache_tmp=; fi
 }
 
 # ── The sky: the same scene as src/cli/splash.ts, in portable awk (BEGIN only, reads no input) ──
@@ -535,6 +536,15 @@ checks() {
   pm_v=$("$pm" -v 2>/dev/null </dev/null) || pm_v=
 }
 
+# An old `sudo npm` can leave files in npm's cache owned by root. npm then stops
+# with EACCES/EEXIST before it installs anything ("File exists: .../_cacache/...").
+# True when the cache holds an entry this user does not own, so we use one of our own.
+cache_foreign() {
+  cd=$(npm config get cache 2>/dev/null </dev/null) || cd=
+  [ -n "$cd" ] && [ -d "$cd" ] || return 1
+  [ -n "$(find "$cd" -maxdepth 5 ! -user "$(id -u)" -print 2>/dev/null | head -n 1)" ]
+}
+
 # npm: the release. dev: main from GitHub, before the release, when the registry can't be
 # asked, or with XR_CHANNEL=dev. One try, stopped after 10 s (npm's own retries take over a
 # minute, and a registry that never answers hangs it).
@@ -681,6 +691,13 @@ MSG
     fi
   fi
   preview=0
+  # A cache left by an old `sudo npm` makes npm stop before it installs (EACCES/EEXIST):
+  # give this run a cache of its own instead, without asking for sudo.
+  if [ "$pm" = npm ] && cache_foreign; then
+    cache_tmp=$(mktemp -d 2>/dev/null) || cache_tmp="${TMPDIR:-/tmp}/xreacher-npm-cache.$$"
+    npm_config_cache="$cache_tmp"
+    export npm_config_cache
+  fi
   [ "$(channel)" = dev ] && preview=1
   if [ "$preview" = 1 ]; then
     if [ "$pm" != npm ]; then
@@ -720,8 +737,8 @@ MSG
     tail -n 15 "$log" | sed "s/^/$L  /" >&2
     if grep -q NO_GLOBAL_BIN_DIR "$log"; then
       printf '\npnpm has no global folder yet: run pnpm setup, open a new terminal, then run this again.\n' >&2
-    elif grep -q EACCES "$log"; then
-      printf '\nA permissions error. Use Node from nvm, fnm or brew, or give npm a folder of your own:\n  npm config set prefix ~/.local\n' >&2
+    elif grep -q "EACCES\|EEXIST" "$log"; then
+      printf '\nA permissions error. If npm could not write its cache, fix that folder and run this again:\n  sudo chown -R "$(id -u):$(id -g)" "$(npm config get cache)"\nOtherwise use Node from nvm, fnm or brew, or give npm a folder of your own:\n  npm config set prefix ~/.local\n' >&2
     fi
     exit 1
   fi
@@ -734,6 +751,7 @@ MSG
     case $ver in [0-9]*.[0-9]*) on_path=1 ;; *) ver= ;; esac
   fi
   ok "Installed xreacher${ver:+ $ver}" "${took}s"
+  [ -n "$cache_tmp" ] && note "npm's cache has files owned by root: this install used a temporary cache"
   if [ "$on_path" = 1 ]; then ok "xr and xreacher are on your PATH"
   elif command -v xr >/dev/null 2>&1; then note "Another xr comes first on your PATH: $(command -v xr)"
   elif [ "$pm" = bun ]; then note "Add $(bun pm bin -g 2>/dev/null </dev/null) to your PATH, then open a new terminal"
