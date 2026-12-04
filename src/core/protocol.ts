@@ -44,6 +44,10 @@ export type CloudEvent =
     }
   | { type: "bridge"; id: string; tool: BridgeTool; args: Record<string, unknown> }
   | { type: "notice"; text: string }
+  /** The turn's chat, as soon as the cloud knows it. */
+  | { type: "thread"; conversationId: string }
+  /** The turn ended with work left (Pilot restarted, a request's time ran out): send a turn with no message after `afterMs`. */
+  | { type: "resume"; afterMs: number }
   | { type: "error"; message: string }
   | { type: "done"; conversationId?: string };
 

@@ -43,7 +43,9 @@ The answer is `application/x-ndjson`, one event per line:
 | `{"type":"bridge","id","tool","args"}` | Pilot asks this CLI to run a local tool (below) |
 | `{"type":"ask","id","question","options":[{"label","value"}],"allowCustom"}` | a question; answer with `answers: { id: value }` in the next turn, or just type |
 | `{"type":"confirm","approvalId","title","body","confirmLabel","danger?"}` | a change waiting for a yes; answer with `approval` in the next turn |
-| `{"type":"notice","text"}` | a step that needs the web app (a login form, a payment) |
+| `{"type":"notice","text"}` | a step that needs the web app (a login form, a payment), or a line on why the turn pauses |
+| `{"type":"thread","conversationId"}` | the turn's chat, as soon as the cloud knows it (so a turn that dies can be carried on in it) |
+| `{"type":"resume","afterMs"}` | the turn ended with work left for a reason that is not the user's (Pilot restarted, one request's time ran out): send a turn with no `message` in the same chat after `afterMs`. The CLI does this by itself, and also when the stream drops or ends without `done`; nobody has to type "go on" |
 | `{"type":"error","message"}` | something failed; the stream still ends with `done` |
 | `{"type":"done","conversationId?"}` | the turn is over; keep `conversationId` for the next turn |
 

@@ -31,6 +31,8 @@ const model: any = { api: "xreacher-cloud", provider: "xreacher", id: "pilot" };
 const user = (text: string) => ({ role: "user", content: [{ type: "text", text }] });
 const toolResult = (toolCallId: string, text: string, isError = false) => ({ role: "toolResult", toolCallId, content: [{ type: "text", text }], isError });
 
+const textOfMessage = (m: any): string => m.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
+
 async function run(stream: (m: any, c: any, o?: any) => any, messages: any[]) {
   const s = stream(model, { messages });
   const types: string[] = [];
@@ -154,6 +156,72 @@ describe("the cloud as Pi's model", () => {
     const second = await run(stream, [user("List files"), first.message, toolResult("xr_b1", "a.csv")]);
     expect(cloud.turns).toHaveLength(1);
     expect(second.message.stopReason).toBe("stop");
+  });
+
+  it("picks a turn up again by itself when Pilot restarts, in the same chat and without the user's message", async () => {
+    const waits: number[] = [];
+    const cloud = fakeCloud([
+      async function* () {
+        yield { type: "thread", conversationId: "t9" };
+        yield { type: "text", delta: "Reading the reviews. " };
+        yield { type: "notice", text: "Pilot restarted for an update: carrying on in a moment." };
+        yield { type: "resume", afterMs: 20_000 };
+        yield { type: "done", conversationId: "t9" };
+      },
+      async function* () {
+        yield { type: "text", delta: "Found 40 reviewers." };
+        yield { type: "done", conversationId: "t9" };
+      },
+    ]);
+    const driver = new CloudDriver(cloud.api, undefined);
+    const { message } = await run(cloudStream(driver, async (ms) => void waits.push(ms)), [user("Find the reviewers")]);
+    expect(waits).toEqual([20_000]);
+    expect(cloud.turns).toHaveLength(2);
+    expect(cloud.turns[1]).toEqual({ conversationId: "t9", bridge: undefined });
+    expect(message.stopReason).toBe("stop");
+    expect(textOfMessage(message)).toContain("Found 40 reviewers.");
+  });
+
+  it("carries on after a line that dropped mid-turn, waiting while Pilot comes back", async () => {
+    const waits: number[] = [];
+    let calls = 0;
+    const api = {
+      async turn(req: TurnRequest) {
+        calls++;
+        if (calls === 1)
+          return (async function* (): AsyncGenerator<CloudEvent> {
+            yield { type: "thread", conversationId: "t3" };
+            yield { type: "text", delta: "Working. " };
+            throw new Error("terminated");
+          })();
+        // Still restarting on the first try to carry on.
+        if (calls === 2) throw Object.assign(new Error("Pilot is restarting. Try again in a moment."), { status: 503 });
+        expect(req).toEqual({ conversationId: "t3", bridge: undefined });
+        return (async function* (): AsyncGenerator<CloudEvent> {
+          yield { type: "text", delta: "Done." };
+          yield { type: "done", conversationId: "t3" };
+        })();
+      },
+    } as unknown as CloudApi;
+    const { message } = await run(cloudStream(new CloudDriver(api, undefined), async (ms) => void waits.push(ms)), [user("Go")]);
+    expect(calls).toBe(3);
+    expect(waits).toEqual([5_000, 10_000]);
+    expect(message.stopReason).toBe("stop");
+    expect(textOfMessage(message)).toBe("Working. Done.");
+  });
+
+  it("says so when a first turn dies before its chat is known (nothing to carry on in)", async () => {
+    const api = {
+      async turn() {
+        return (async function* (): AsyncGenerator<CloudEvent> {
+          yield { type: "text", delta: "Working. " };
+          throw new Error("terminated");
+        })();
+      },
+    } as unknown as CloudApi;
+    const { message } = await run(cloudStream(new CloudDriver(api, undefined), async () => {}), [user("Go")]);
+    expect(message.stopReason).toBe("error");
+    expect(message.errorMessage).toContain("Send your message again");
   });
 
   it("reports a cloud that can't be reached as an error", async () => {

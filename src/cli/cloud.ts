@@ -29,7 +29,10 @@ type Waiting =
   | { kind: "ask"; callId: string; questionId: string }
   | { kind: "confirm"; callId: string; approvalId: string };
 
-const none = async function* (): AsyncGenerator<CloudEvent> {};
+/** Nothing to ask the cloud: an ended turn (with its last word, so it is not taken for a dropped line). */
+const none = async function* (): AsyncGenerator<CloudEvent> {
+  yield { type: "done" };
+};
 
 /** The text of a message's content (a string or blocks). */
 const textOf = (content: unknown): string =>
@@ -78,6 +81,11 @@ export class CloudDriver {
 
   wait(w: Waiting): void {
     this.waiting = w;
+  }
+
+  /** Carry on with the turn that was cut: a turn with no message, in the same chat. */
+  resume(): Promise<AsyncGenerator<CloudEvent>> {
+    return this.start({});
   }
 
   /** The turn ended (or was given up): nothing streams any more. */
@@ -132,8 +140,30 @@ function writer(stream: AssistantMessageEventStream, output: AssistantMessage) {
   };
 }
 
-/** Pi's streamSimple for the cloud model. */
-export function cloudStream(driver: CloudDriver) {
+/**
+ * A turn that was cut by something that is not the user's doing (Pilot
+ * restarted for an update, the connection dropped, one request's time ran out)
+ * is picked up again by itself: a turn with no message in the same chat, after
+ * a wait, tried again while Pilot is still coming back. Nobody has to type
+ * "go on".
+ */
+const RESUME_WAITS_MS = [5_000, 10_000, 20_000, 30_000, 30_000, 30_000];
+/** Times one message's turn is picked up again. */
+const MAX_RESUMES = 12;
+/** The line or Pilot went away (undici's words, and the app's while its worker restarts). */
+const wentAway = (error: unknown): boolean => {
+  const said = error instanceof Error ? error.message : String(error);
+  const status = (error as any)?.status;
+  return status === 502 || status === 503 || status === 504 || /^(terminated|fetch failed|other side closed)|restarting|ECONNRESET|socket hang up/i.test(said);
+};
+const sleepFor = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(t), resolve()), { once: true });
+  });
+
+/** Pi's streamSimple for the cloud model. `sleep` is the wait before a turn is picked up again (tests pass their own). */
+export function cloudStream(driver: CloudDriver, sleep: (ms: number, signal?: AbortSignal) => Promise<void> = sleepFor) {
   return (model: Model<Api>, context: TranscriptContext, options?: SimpleStreamOptions): AssistantMessageEventStream => {
     const stream = createAssistantMessageEventStream();
     const output: AssistantMessage = {
@@ -158,33 +188,72 @@ export function cloudStream(driver: CloudDriver) {
       try {
         // Esc in Pi ends the turn in the cloud too (it sees the stream close).
         options?.signal?.addEventListener("abort", () => driver.close(), { once: true });
-        const events = await driver.next(context);
+        let events = await driver.next(context);
         stream.push({ type: "start", partial: output });
         const w = writer(stream, output);
         let ask: Extract<CloudEvent, { type: "ask" }> | undefined;
         let confirm: Extract<CloudEvent, { type: "confirm" }> | undefined;
         let bridged = false;
-        // Read by hand: leaving a for-await would close the stream, and a bridge call reads on later.
-        for (;;) {
-          const { value: e, done } = await events.next();
-          if (done) break;
-          if (e.type === "text") w.text(e.delta);
-          else if (e.type === "tool" && e.status === "running") w.step(`› ${e.title}`);
-          else if (e.type === "tool" && e.status === "error" && e.result) w.step(`  failed: ${e.result}`);
-          else if (e.type === "notice") w.text(`\n\n${e.text}\n\n`);
-          else if (e.type === "error") w.text(`\n\n**Error:** ${e.message}`);
-          else if (e.type === "ask") ask = e;
-          else if (e.type === "confirm") confirm = e;
-          else if (e.type === "bridge") {
-            const callId = `xr_${e.id}`;
-            w.call(callId, e.tool, e.args);
-            driver.wait({ kind: "bridge", callId, bridgeId: e.id });
-            bridged = true;
-            break; // the stream stays open: the next call reads on after the result
-          } else if (e.type === "done") {
-            if (e.conversationId) driver.conversationId = e.conversationId;
+        const stopped = () => Boolean(options?.signal?.aborted);
+        for (let resumes = 0; ; resumes++) {
+          /** How long to wait before carrying on by itself; null: the turn ended as it should. */
+          let again: number | null = null;
+          let finished = false;
+          let failed = false;
+          try {
+            // Read by hand: leaving a for-await would close the stream, and a bridge call reads on later.
+            for (;;) {
+              const { value: e, done } = await events.next();
+              if (done) break;
+              if (e.type === "text") w.text(e.delta);
+              else if (e.type === "tool" && e.status === "running") w.step(`› ${e.title}`);
+              else if (e.type === "tool" && e.status === "error" && e.result) w.step(`  failed: ${e.result}`);
+              else if (e.type === "notice") w.text(`\n\n${e.text}\n\n`);
+              else if (e.type === "error") {
+                failed = true;
+                w.text(`\n\n**Error:** ${e.message}`);
+              } else if (e.type === "ask") ask = e;
+              else if (e.type === "confirm") confirm = e;
+              else if (e.type === "thread") driver.conversationId = e.conversationId;
+              else if (e.type === "resume") again = e.afterMs;
+              else if (e.type === "bridge") {
+                const callId = `xr_${e.id}`;
+                w.call(callId, e.tool, e.args);
+                driver.wait({ kind: "bridge", callId, bridgeId: e.id });
+                bridged = true;
+                break; // the stream stays open: the next call reads on after the result
+              } else if (e.type === "done") {
+                if (e.conversationId) driver.conversationId = e.conversationId;
+                finished = true;
+                break;
+              }
+            }
+            // The stream ended without its last word: the line or Pilot went away mid-turn.
+            if (!bridged && !finished && !failed) again ??= RESUME_WAITS_MS[0];
+          } catch (error) {
+            if (stopped() || !wentAway(error)) throw error;
+            again = RESUME_WAITS_MS[0];
+          }
+          // Carrying on needs the chat: a first turn that died before naming it can't be continued.
+          if (bridged || again === null || ask || confirm || stopped() || resumes >= MAX_RESUMES || !driver.conversationId) {
+            if (again !== null && !bridged && !ask && !confirm && !finished && !stopped())
+              throw new Error("The connection to Pilot dropped (it may have restarted). Send your message again.");
             break;
           }
+          w.step("› Carrying on");
+          let next: AsyncGenerator<CloudEvent> | null = null;
+          for (let attempt = 0; !next && !stopped(); attempt++) {
+            await sleep(attempt ? RESUME_WAITS_MS[Math.min(attempt, RESUME_WAITS_MS.length - 1)] : again, options?.signal);
+            if (stopped()) break;
+            try {
+              next = await driver.resume();
+            } catch (error) {
+              // Still coming back: wait and try again, a few times.
+              if (!wentAway(error) || attempt >= RESUME_WAITS_MS.length - 1) throw error;
+            }
+          }
+          if (!next) break;
+          events = next;
         }
         if (!bridged) {
           driver.close();
