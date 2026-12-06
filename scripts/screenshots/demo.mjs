@@ -56,11 +56,8 @@ await sleep(700);
 await type("curl -fsSL https://raw.githubusercontent.com/xreacherhq/pilot/main/install.sh | sh");
 await sleep(400);
 tmux.keys("Enter");
-await sleep(7500); // sky, install, finish
-await type("xr", 120);
-await sleep(300);
+await sleep(7500); // sky, install, finish: the installer starts xr itself
 title = "xr — ~/outbound";
-tmux.keys("Enter");
 await sleep(4200); // the splash
 await type(PROMPT, 12);
 await sleep(500);

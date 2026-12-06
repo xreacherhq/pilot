@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import { join } from "node:path";
@@ -137,10 +137,43 @@ describe("xr -p, logged out, on the user's own model", () => {
   }, 60_000);
 });
 
-describe("xr --version", () => {
-  it("prints this package's version, not Pi's", () => {
-    const main = join(__dirname, "..", "dist", "cli", "main.js");
+describe("xr's own commands", () => {
+  const main = join(__dirname, "..", "dist", "cli", "main.js");
+  const xr = (args: string[], env: Record<string, string> = {}) => {
+    const r = spawnSync(process.execPath, [main, ...args], { encoding: "utf8", env: { ...process.env, ...env } });
+    return { code: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
+  };
+
+  it("version prints this package's version, not Pi's, as a word or a flag", () => {
     const pkg = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8"));
     expect(execFileSync(process.execPath, [main, "--version"], { encoding: "utf8" }).trim()).toBe(pkg.version);
+    for (const how of ["version", "-v"]) expect(xr([how]).out, how).toBe(pkg.version);
+  });
+
+  it("help lists the commands, as a word or a flag", () => {
+    for (const how of ["help", "--help", "-h"]) {
+      const r = xr([how]);
+      expect(r.code, how).toBe(0);
+      for (const c of ["xr continue", "xr resume", "xr login", "xr logout", "xr whoami", "xr update", "xr config host", "xr version", "xr help"]) expect(r.out, `${how}: ${c}`).toContain(c);
+    }
+  });
+
+  it("a mistyped command gets the list, not a chat with Pilot", () => {
+    const r = xr(["hlep"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(`xr doesn't know "hlep". Did you mean: xr help`);
+    expect(r.err).toContain("xr login");
+    expect(r.err).not.toContain("Inside xr");
+  });
+
+  it("whoami says who is signed in and which model answers", () => {
+    const home = tmp("xr-who-");
+    mkdirSync(join(home, "agent"));
+    const env = { XREACHER_DIR: home, PI_CODING_AGENT_DIR: join(home, "agent") };
+    expect(xr(["whoami"], env).out).toBe("Not signed in (local mode). Run xr login.\nModel: none yet (inside xr: /login for a key, /model to pick)");
+    writeFileSync(join(home, "agent", "settings.json"), JSON.stringify({ defaultProvider: "anthropic", defaultModel: "claude-sonnet-5-5" }));
+    expect(xr(["whoami"], env).out).toContain("Model: anthropic/claude-sonnet-5-5, on your own key");
+    writeFileSync(join(home, "auth.json"), JSON.stringify({ host: "https://xreacher.com", token: "xrk_test", email: "me@x.com" }));
+    expect(xr(["whoami"], env).out).toBe("me@x.com on https://xreacher.com\nModel: Xreacher Pilot, in your Xreacher workspace");
   });
 });

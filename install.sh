@@ -10,6 +10,10 @@
 # the install is done. It never installs Node and never uses sudo: when npm's cache
 # or its global folder belongs to root (an old `sudo npm`, or Node from the macOS
 # pkg / a distro), it uses a cache and a folder (~/.local) of the user's own.
+# A piped script can't change the PATH of the terminal that ran it, so when xr's
+# folder is not on it, xr and xreacher are linked into a folder that is; only when
+# there is none does the PATH line go into the shell's profile. In a real terminal
+# Pilot then starts by itself (not with XR_NO_START=1, CI or without a terminal).
 # Windows (PowerShell): npm install -g xreacher
 #
 # Until the npm release (npm still holds the 0.0.1 placeholder), or with
@@ -33,7 +37,7 @@ PAL_LIGHT='dust:180;195;206:250 dust2:140;162;178:109 deep:178;210;228:153 edge:
 # ── What can this terminal do? ──────────────────────────────────────────────────────
 setup() {
   ESC=$(printf '\033')
-  pid= log= src= tty_saved= cache_tmp= own_prefix= prefix_note=
+  pid= log= src= tty_saved= cache_tmp= own_prefix= prefix_note= bin= linked= now= ver=
   tty=0
   [ -t 1 ] && tty=1
   color=none
@@ -538,16 +542,76 @@ checks() {
   pm_v=$("$pm" -v 2>/dev/null </dev/null) || pm_v=
 }
 
-# Puts ~/.local/bin on the PATH for the user's next terminal (their shell's rc file).
+# True when the xr on the PATH is ours: it answers with a version (not another tool called xr). Sets ver.
+ours() {
+  ver=
+  command -v xr >/dev/null 2>&1 || return 1
+  ver=$(xr --version 2>/dev/null </dev/null) || ver=
+  case $ver in [0-9]*.[0-9]*) return 0 ;; esac
+  ver=
+  return 1
+}
+
+# Where the package manager put xr and xreacher.
+bin_dir() {
+  if [ -n "$own_prefix" ]; then printf '%s\n' "$HOME/.local/bin"; return; fi
+  case $pm in
+    npm) p=$(npm prefix -g 2>/dev/null </dev/null) && [ -n "$p" ] && printf '%s\n' "${p%/}/bin" ;;
+    pnpm) pnpm bin -g 2>/dev/null </dev/null ;;
+    bun) bun pm bin -g 2>/dev/null </dev/null ;;
+  esac
+}
+
+# put dir name: a link in dir to $bin/name. Another tool's file of that name stays; a link of
+# ours from an earlier install (it leads to xreacher, or nowhere any more) is replaced.
+put() {
+  [ -e "$bin/$2" ] || return 1
+  if [ -L "$1/$2" ] && { [ ! -e "$1/$2" ] || grep -qi xreacher "$1/$2" 2>/dev/null; }; then rm -f "$1/$2"; fi
+  [ -e "$1/$2" ] || [ -L "$1/$2" ] && return 1
+  ln -s "$bin/$2" "$1/$2" 2>/dev/null
+}
+
+# xr's folder is not on the PATH: links xr and xreacher into a folder that is, and that the
+# user may write to. ~/.local/bin or ~/bin (made if missing), /usr/local/bin or Homebrew's,
+# or the folder the package manager itself runs from (a version manager's shims). Sets linked.
+link_bin() {
+  [ -x "$bin/xr" ] || return 1
+  self=$(command -v "$pm" 2>/dev/null) || self=
+  for d in "$HOME/.local/bin" "$HOME/bin" /usr/local/bin /opt/homebrew/bin "${self%/*}"; do
+    case $d in /*) ;; *) continue ;; esac
+    case ":$PATH:" in *":$d:"*) ;; *) continue ;; esac
+    [ "$d" = "$bin" ] && continue
+    case $d in "$HOME"/*) mkdir -p "$d" 2>/dev/null ;; esac
+    [ -d "$d" ] && [ -w "$d" ] || continue
+    put "$d" xr || continue
+    put "$d" xreacher
+    linked=$d
+    return 0
+  done
+  return 1
+}
+
+# ~ for the home folder, for messages.
+tilde() { case $1 in "$HOME"/*) printf '~%s\n' "${1#"$HOME"}" ;; *) printf '%s\n' "$1" ;; esac; }
+
+# No folder on the PATH to link into: sets line (puts xr's folder on the PATH) and now (the
+# same plus xr, to paste into this terminal).
+path_line() {
+  case $bin in "$HOME"/*) d="\$HOME${bin#"$HOME"}" ;; *) d=$bin ;; esac
+  case ${SHELL##*/} in
+    fish) line="fish_add_path \"$d\"" now="$line; xr" ;;
+    *) line="export PATH=\"$d:\$PATH\"" now="$line && xr" ;;
+  esac
+}
+
+# Writes line into the rc file of the user's shell, for their next terminals.
 # Prints the rc file's name; fails when it has nowhere to write the line.
 add_path() {
-  d="$HOME/.local/bin"
-  case ":$PATH:" in *":$d:"*) return 0 ;; esac
   case ${SHELL##*/} in
-    zsh) rc="$HOME/.zshrc" line='export PATH="$HOME/.local/bin:$PATH"' ;;
-    fish) rc="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish" line='fish_add_path "$HOME/.local/bin"' ;;
-    bash) rc="$HOME/.bashrc" line='export PATH="$HOME/.local/bin:$PATH"' ;;
-    *) rc="$HOME/.profile" line='export PATH="$HOME/.local/bin:$PATH"' ;;
+    zsh) rc="$HOME/.zshrc" ;;
+    fish) rc="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish" ;;
+    bash) rc="$HOME/.bashrc" ;;
+    *) rc="$HOME/.profile" ;;
   esac
   [ -d "$(dirname "$rc")" ] || return 1
   grep -qF "$line" "$rc" 2>/dev/null || { printf '\n# Xreacher Pilot\n%s\n' "$line" >>"$rc"; } 2>/dev/null || return 1
@@ -639,6 +703,20 @@ progress() {
   took=$(($(date +%s) - start))
 }
 
+# run_line end: "Run [ xr ] in the folder ...", the command on a pill; end is printf's line end.
+run_line() {
+  if [ "$color" != none ]; then
+    printf '%s  %s%s%s' "$L" "$MUTED" "$run_l" "$RST"
+    [ -n "$cmd" ] && printf '  %s %s %s' "$PILL" "$cmd" "$RST"
+    [ -n "$run_r" ] && printf '  %s%s%s' "$MUTED" "$run_r" "$RST"
+  else
+    printf '%s  %s' "$L" "$run_l"
+    [ -n "$cmd" ] && printf ': %s' "$cmd"
+    [ -n "$run_r" ] && printf '   %s' "$run_r"
+  fi
+  printf "$1"
+}
+
 # A message runs along the rule and lights the last star, then what to run.
 finish() {
   if [ "$narrow" = 1 ]; then w=30; else w=53; fi
@@ -670,21 +748,29 @@ finish() {
     printf '%s◆%s✦\n' "$L" "$line"
   fi
   name="Xreacher Pilot${ver:+ $ver}"
-  if [ "$on_path" = 1 ]; then run_l="Run" run_r="in the folder Pilot should work in."; else run_l="Open a new terminal, then run" run_r=""; fi
+  # What to run: xr, or the line that also puts it on this terminal's PATH. Pilot starting by
+  # itself: only how to come back.
+  run_l="Run" cmd=xr run_r="in the folder Pilot should work in."
+  [ "$narrow" = 1 ] && run_r="in your project folder."
+  [ "$go" = 1 ] && run_l="Starting Pilot. Next time, run" run_r=
+  if [ "$on_path" != 1 ]; then
+    cmd=$now run_r=
+    [ "$go" = 1 ] && run_l="Starting Pilot." cmd=
+    [ -z "$now" ] && run_l="Open a new terminal, then run" cmd=xr
+  fi
   if [ "$narrow" = 1 ]; then
     printf '%s  %sXreacher Pilot is installed.%s\n' "$L" "$TEXTB" "$RST"
-    if [ "$on_path" = 1 ]; then run_r="in your project folder."; else run_l="New terminal, then run"; fi
-    if [ "$color" != none ]; then printf '%s  %s%s%s  %s xr %s  %s%s%s\n' "$L" "$MUTED" "$run_l" "$RST" "$PILL" "$RST" "$MUTED" "$run_r" "$RST"; else printf '%s  %s: xr %s\n' "$L" "$run_l" "$run_r"; fi
+    run_line '\n'
     printf '%s  %sSign in free, or use your own key.%s\n\n' "$L" "$MUTED" "$RST"
     return
   fi
   gap='\n'
   [ "$tty" = 1 ] && [ "$rows" -lt 26 ] && gap= # short windows: no blank lines, so the wordmark stays on screen
   printf "%s  %s%s is installed.%s\n$gap" "$L" "$TEXTB" "$name" "$RST"
-  if [ "$color" != none ]; then printf "%s  %s%s%s  %s xr %s  %s%s%s\n$gap" "$L" "$MUTED" "$run_l" "$RST" "$PILL" "$RST" "$MUTED" "$run_r" "$RST"; else printf "%s  %s: xr   %s\n$gap" "$L" "$run_l" "$run_r"; fi
+  run_line "\n$gap"
   printf '%s  %sSign in free: %s1.9B+ leads%s%s, enrichment and sending.%s\n' "$L" "$MUTED" "$TEXT" "$RST" "$MUTED" "$RST"
   printf '%s  %sOr use your own model key, no account needed.%s\n' "$L" "$MUTED" "$RST"
-  printf '%s  %sxr --help%s%s  ·  %sgithub.com/%s%s\n\n' "$L" "$BLUE" "$RST" "$DIM" "$BLUE" "$REPO" "$RST"
+  printf '%s  %sxr help%s%s  ·  %sgithub.com/%s%s\n\n' "$L" "$BLUE" "$RST" "$DIM" "$BLUE" "$REPO" "$RST"
 }
 
 main() {
@@ -760,22 +846,41 @@ main() {
   fi
   rm -f "$log"
   log=
-  # On the PATH means our xr answers with a version (not another tool called xr).
-  on_path=0 ver=
-  if command -v xr >/dev/null 2>&1; then
-    ver=$(xr --version 2>/dev/null </dev/null) || ver=
-    case $ver in [0-9]*.[0-9]*) on_path=1 ;; *) ver= ;; esac
+  # A piped installer can't change the PATH of the terminal that ran it: when xr's folder is
+  # not on it, link xr and xreacher into a folder that is.
+  on_path=0
+  if ours; then on_path=1
+  else
+    bin=$(bin_dir) || bin=
+    if [ -n "$bin" ] && link_bin && ours; then on_path=1; fi
+    [ "$on_path" = 1 ] || { [ -x "$bin/xr" ] && ver=$("$bin/xr" --version 2>/dev/null </dev/null); } || ver=
   fi
   ok "Installed xreacher${ver:+ $ver}" "${took}s"
   [ -n "$cache_tmp" ] && note "npm's cache has files owned by root: this install used a temporary cache"
   [ -n "$prefix_note" ] && note "npm could not save the new folder; set it yourself: npm config set prefix ~/.local"
-  if [ "$on_path" = 1 ]; then ok "xr and xreacher are on your PATH"
-  elif [ -n "$own_prefix" ] && f=$(add_path); then ok "~/.local/bin is on your PATH for new terminals ($f)"
-  elif [ -n "$own_prefix" ]; then note "Add this line to your shell profile:  export PATH=\"\$HOME/.local/bin:\$PATH\""
-  elif command -v xr >/dev/null 2>&1; then note "Another xr comes first on your PATH: $(command -v xr)"
-  elif [ "$pm" = bun ]; then note "Add $(bun pm bin -g 2>/dev/null </dev/null) to your PATH, then open a new terminal"
-  else note "Open a new terminal so xr is on your PATH"; fi
+  both="xr and xreacher are"
+  command -v xreacher >/dev/null 2>&1 || both="xr is"
+  if [ "$on_path" = 1 ]; then ok "$both on your PATH" "${linked:+linked in $(tilde "$linked")}"
+  else
+    command -v xr >/dev/null 2>&1 && note "Another xr comes first on your PATH: $(command -v xr)"
+    if [ -x "$bin/xr" ]; then
+      path_line
+      if f=$(add_path); then ok "$(tilde "$bin") is on your PATH for new terminals ($f)"; else note "Add this line to your shell profile:  $line"; fi
+    else note "Open a new terminal so xr is on your PATH"; fi
+  fi
+  # In a real terminal Pilot starts right here. The script's own stdin is the pipe from curl,
+  # so Pilot reads the terminal itself.
+  go=0 app=xr
+  [ "$on_path" = 1 ] || app="$bin/xr"
+  if [ "$tty" = 1 ] && [ -z "${CI:-}" ] && [ -z "${XR_NO_START:-}" ] && { [ "$on_path" = 1 ] || [ -x "$app" ]; } && (exec </dev/tty) 2>/dev/null; then go=1; fi
   finish
+  [ "$go" = 1 ] || return 0
+  # A second line pasted with the command (the `xr` of older instructions) is not typed into Pilot.
+  if tty_saved=$( { stty -g </dev/tty; } 2>/dev/null) && stty -icanon -echo min 0 time 0 2>/dev/null </dev/tty; then drain; fi
+  cleanup    # the terminal as it was, and no temp files left while Pilot runs
+  trap : INT # Ctrl-C is Pilot's while it runs
+  "$app" </dev/tty
+  [ "$on_path" = 1 ] || printf '\n%s  %sTo start Pilot again in this terminal:%s  %s %s %s\n\n' "$L" "$MUTED" "$RST" "$PILL" "$now" "$RST"
 }
 
 main "$@"

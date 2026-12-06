@@ -15,12 +15,13 @@ Pilot finds the leads, writes the copy, builds the campaign and runs it. The CLI
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/xreacherhq/pilot/main/install.sh | sh   # macOS, Linux
-xr                                                                                    # sign in free, or use your own model key
 ```
+
+One line: it installs `xr` (`xreacher` is the same command) and starts Pilot right there, where you sign in free or use your own model key. Next time, run `xr` in the folder Pilot should work in. In a script or CI, or with `XR_NO_START=1`, it installs and stops.
 
 From launch day the same script is at `curl -fsSL https://xreacher.com/install.sh | sh`. Until the npm release it builds the latest `main` from GitHub, and signing in to Xreacher opens with that release: until then, use your own model key.
 
-Needs Node 22.19 or newer (the script checks and tells you how to get it; it never uses sudo). Or install it yourself, same package everywhere (on Windows, use npm in PowerShell; these work from the npm release on):
+Needs Node 22.19 or newer (the script checks and tells you how to get it; it never uses sudo). When npm's folder for commands is not on your PATH, the script links `xr` and `xreacher` into a folder that is (`~/.local/bin`, `~/bin`, `/usr/local/bin`), so they work in the terminal you already have open; if there is no such folder, it adds the PATH line to your shell's profile and shows the line to paste for this terminal. Or install it yourself, same package everywhere (on Windows, use npm in PowerShell; these work from the npm release on):
 
 ```sh
 npm install -g xreacher
@@ -31,6 +32,23 @@ npx xreacher                   # try it once, no install
 
 <!-- Screenshot: xr building a campaign in the terminal -->
 ![xr in the terminal](assets/screenshot-terminal.png)
+
+## Commands
+
+```
+xr                     start Pilot in this folder
+xr continue            back into your latest chat (also --continue, -c)
+xr resume              pick an older chat (also --resume, -r)
+xr login               sign in with your Xreacher account (free)
+xr logout              forget the login on this computer
+xr whoami              who is signed in, and which model answers
+xr update              get the newest version
+xr config host [url]   the Xreacher server to sign in to
+xr version             this version (also --version, -v)
+xr help                this list (also --help, -h)
+```
+
+`xreacher` takes the same commands. Anything else after `xr` goes to Pilot as your first message (`xr "find 50 founders in Berlin"`); a single word one typo away from a command (`xr logn`) gets the list instead.
 
 If no model is set up yet, `xr` asks how you want to start: sign in with Xreacher (free) or use your own model key. `XREACHER_NO_ANIM=1` starts without the animation.
 
@@ -59,7 +77,7 @@ Logged in, the terminal is a window onto your Pilot in the Xreacher cloud: same 
 
 `xr login` opens `xreacher.com/pilot/device`. Sign in (or sign up free), click Copy code, paste it into the terminal, and Pilot starts. Inside xr, `/login` offers the Xreacher account first and other model providers under "Other". The key is stored in `~/.xreacher/auth.json`, readable only by you. `xr whoami` shows who is signed in; `xr logout` forgets the key here (revoke it everywhere on the API keys page, "Xreacher CLI").
 
-Each `xr` start is a new chat, so two terminals never mix; memory is shared across chats. `xr --continue` (`-c`) goes back into your latest chat, `xr --resume` (`-r`) or `/resume` inside xr picks any older one (the main thread is where check-ins write). The footer shows when Pilot will come back on its own (`⏰ 2 set · next 13:26`); `/wakeups` lists what is set.
+Each `xr` start is a new chat, so two terminals never mix; memory is shared across chats. `xr continue` (`-c`) goes back into your latest chat, `xr resume` (`-r`) or `/resume` inside xr picks any older one (the main thread is where check-ins write). The footer shows when Pilot will come back on its own (`⏰ 2 set · next 13:26`); `/wakeups` lists what is set.
 
 ## Local bridge
 
