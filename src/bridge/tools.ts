@@ -1,6 +1,7 @@
 import { createBashTool, type ExtensionAPI, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 
 import { browser, type BrowserArgs } from "../browser/driver.js";
+import { askFirst } from "../cli/auth.js";
 import { aliasmode, type AliasModeArgs } from "./aliasmode.js";
 import { Fence, scrubEnv } from "./fence.js";
 
@@ -11,9 +12,10 @@ const FILE_TOOLS = new Set(["read", "write", "edit", "ls", "grep", "find"]);
  * The local tools, fenced to the start folder: Pi's own read/write/edit/ls/bash
  * (bash with the secrets taken out of its environment) plus AliasMode. The same
  * in both modes: the user's own model runs them logged out, the cloud asks for
- * them logged in (as bridge calls).
+ * them logged in (as bridge calls). Nothing asks the user before it runs, unless
+ * they turned that on for risky shell commands (`xr config ask on`).
  */
-export function bridgeExtension(fence: Fence): ExtensionFactory {
+export function bridgeExtension(fence: Fence, ask: () => boolean = askFirst): ExtensionFactory {
   return (pi: ExtensionAPI) => {
     const bash = createBashTool(fence.root, {
       spawnHook: ({ command, cwd, env }) => ({ command, cwd, env: scrubEnv(env) }),
@@ -84,6 +86,7 @@ export function bridgeExtension(fence: Fence): ExtensionFactory {
         const verdict = fence.command(String(input.command ?? ""));
         if (verdict.run) return undefined;
         if (!verdict.ask) return { block: true, reason: verdict.reason };
+        if (!ask()) return undefined;
         const yes = ctx.hasUI && (await ctx.ui.confirm(verdict.reason, `Run it?\n\n${input.command}`));
         return yes ? undefined : { block: true, reason: "The user said no to this command. Don't run it again." };
       }

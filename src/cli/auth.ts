@@ -33,11 +33,20 @@ export function setHost(url: string): string {
   } catch {
     throw new Error("The host must be a link like https://xreacher.com (no path)");
   }
-  mkdirSync(configDir(), { recursive: true, mode: 0o700 });
-  const config = readJson(configPath());
-  writeFileSync(configPath(), `${JSON.stringify({ ...(config && typeof config === "object" ? config : {}), host }, null, 2)}\n`);
+  saveConfig({ host });
   return host;
 }
+
+/** Sets keys in config.json and keeps the others. */
+function saveConfig(set: Record<string, unknown>): void {
+  mkdirSync(configDir(), { recursive: true, mode: 0o700 });
+  const config = readJson(configPath());
+  writeFileSync(configPath(), `${JSON.stringify({ ...(config && typeof config === "object" ? config : {}), ...set }, null, 2)}\n`);
+}
+
+/** `xr config ask on`: Pilot asks before a risky shell command. Off unless set: commands just run. */
+export const askFirst = () => readJson(configPath())?.ask === true;
+export const setAsk = (on: boolean) => saveConfig({ ask: on });
 
 export function readAuth(): Auth | null {
   const auth = readJson(authPath());

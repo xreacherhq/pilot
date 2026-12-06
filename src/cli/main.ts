@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { browser } from "../browser/driver.js";
-import { clearAuth, configDir, defaultHost, readAuth, setHost } from "./auth.js";
+import { askFirst, clearAuth, configDir, defaultHost, readAuth, setAsk, setHost } from "./auth.js";
 import { command, HELP, meant, update, whoami } from "./commands.js";
 import { login } from "./login.js";
 
@@ -79,7 +79,11 @@ if (cmd === "version") {
   try {
     if (args[1] === "host" && args[2]) console.log(`Host: ${setHost(args[2])}. Run xr login to sign in there.`);
     else if (args[1] === "host") console.log(defaultHost());
-    else console.log(`host: ${defaultHost()}\n\nxr config host <url>  sign in to another Xreacher server`);
+    else if (args[1] === "ask" && (args[2] === "on" || args[2] === "off")) {
+      setAsk(args[2] === "on");
+      console.log(args[2] === "on" ? "Pilot asks before a risky command (rm -r, sudo, git push and the like)." : "Pilot runs commands without asking.");
+    } else if (args[1] === "ask") console.log(askFirst() ? "on" : "off");
+    else console.log(`host: ${defaultHost()}\nask: ${askFirst() ? "on" : "off"}\n\nxr config host <url>   sign in to another Xreacher server\nxr config ask on|off   ask before a risky shell command (off: commands just run)`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);

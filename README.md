@@ -44,6 +44,7 @@ xr logout              forget the login on this computer
 xr whoami              who is signed in, and which model answers
 xr update              get the newest version
 xr config host [url]   the Xreacher server to sign in to
+xr config ask on|off   ask before a risky shell command (off: commands just run)
 xr version             this version (also --version, -v)
 xr help                this list (also --help, -h)
 ```
@@ -90,9 +91,9 @@ The fence, checked on your computer before anything runs:
 - Paths must resolve (realpath, so symlinks count) inside the start folder.
 - Secrets are never read or written: `.env*`, `*.pem`, `id_*`, `.ssh`, `.aws`, `.npmrc`, `.git-credentials`, keychains, `~/.xreacher`. Shell commands that name one (also through quotes, escapes or globs) are refused.
 - Shell commands run without secret environment variables (names with KEY, TOKEN, SECRET, PASSWORD and the like).
-- No prompts for normal work. Risky commands ask first: `rm -r`, `sudo`, running a downloaded script, `git push`, uploads, `ssh`/`scp`/`nc`, `$`/backticks/`{a,b}`, paths outside the folder.
+- No prompts: commands run without asking. Want a question before the risky ones (`rm -r`, `sudo`, running a downloaded script, `git push`, uploads, `ssh`/`scp`/`nc`, `$`/backticks/`{a,b}`, paths outside the folder)? `xr config ask on` turns it on, `xr config ask off` turns it off again.
 
-Honestly: this is a fence, not an OS sandbox. It reads the command's text, and a command you allow can do anything you can. Start `xr` in a folder you are happy for Pilot to work in.
+Honestly: this is a fence, not an OS sandbox. It reads the command's text, and a shell command can do anything you can. Start `xr` in a folder you are happy for Pilot to work in.
 
 ## Develop
 

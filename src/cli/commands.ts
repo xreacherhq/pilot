@@ -16,6 +16,7 @@ export const HELP = `Xreacher Pilot: an agent for outbound, in your terminal. xr
   xr whoami             who is signed in, and which model answers
   xr update             get the newest version
   xr config host [url]  the Xreacher server to sign in to (XREACHER_HOST wins)
+  xr config ask on|off  ask before a risky shell command (off: commands just run)
   xr version            this version (also --version, -v)
   xr help               this list (also --help, -h)
 

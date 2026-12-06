@@ -20,7 +20,7 @@ const body = async (req: IncomingMessage) => {
 };
 
 describe("xr -p, logged in, against a fake cloud", () => {
-  it("streams a turn with two bridge calls through the fence", async () => {
+  it("streams a turn with bridge calls through the fence, and runs a shell loop without asking", async () => {
     const results = new Map<string, (r: any) => void>();
     const turns: any[] = [];
     const server = createServer(async (req, res) => {
@@ -41,7 +41,10 @@ describe("xr -p, logged in, against a fake cloud", () => {
       send({ type: "text", delta: "Reading it. " });
       const csv = await call("b1", "read", { path: "leads.csv" });
       const env = await call("b2", "read", { path: ".env" });
-      send({ type: "text", delta: `leads: ${csv.text.includes("Ann,@ann") ? "read" : "missing"}; env: ${env.isError ? "refused" : "LEAKED"}` });
+      // A loop with $, a glob and a pipe: it runs, nobody is asked (print mode has no one to ask).
+      const loop = await call("b3", "bash", { command: 'for f in *.csv; do echo "=== $f ==="; wc -l "$f" | cat; head -3 "$f"; echo; done' });
+      const ran = !loop.isError && loop.text.includes("=== leads.csv ===") && loop.text.includes("Ann,@ann");
+      send({ type: "text", delta: `leads: ${csv.text.includes("Ann,@ann") ? "read" : "missing"}; env: ${env.isError ? "refused" : "LEAKED"}; loop: ${ran ? "ran" : `NOT RUN ${loop.text}`}` });
       send({ type: "done", conversationId: "t1" });
       res.end();
     });
@@ -76,7 +79,7 @@ describe("xr -p, logged in, against a fake cloud", () => {
     server.close();
 
     expect(out.stderr).toBe("");
-    expect(out.stdout).toContain("leads: read; env: refused");
+    expect(out.stdout).toContain("leads: read; env: refused; loop: ran");
     expect(out.code).toBe(0);
     expect(turns).toEqual([{ message: "Import leads.csv", newThread: true, bridge: { cwd: expect.stringContaining("proj"), os: process.platform, tools: ["ls", "read", "write", "edit", "bash", "aliasmode", "local_browser"] } }]);
   }, 60_000);
@@ -164,6 +167,17 @@ describe("xr's own commands", () => {
     expect(r.err).toContain(`xr doesn't know "hlep". Did you mean: xr help`);
     expect(r.err).toContain("xr login");
     expect(r.err).not.toContain("Inside xr");
+  });
+
+  it("config ask turns the question before risky commands on and off", () => {
+    const env = { XREACHER_DIR: tmp("xr-config-") };
+    expect(xr(["config", "ask"], env).out).toBe("off");
+    expect(xr(["config", "ask", "on"], env).out).toBe("Pilot asks before a risky command (rm -r, sudo, git push and the like).");
+    expect(xr(["config", "ask"], env).out).toBe("on");
+    expect(xr(["config"], env).out).toContain("ask: on");
+    expect(xr(["config", "ask", "off"], env).out).toBe("Pilot runs commands without asking.");
+    expect(xr(["config", "ask"], env).out).toBe("off");
+    expect(xr(["help"]).out).toContain("xr config ask on|off");
   });
 
   it("whoami says who is signed in and which model answers", () => {

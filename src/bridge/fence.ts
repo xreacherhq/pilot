@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 /**
  * The fence around the folder `xr` was started in. File tools may touch only
  * what is inside it (by realpath, so a symlink can't lead out), and never a
- * secret. Shell commands run in it; risky ones ask first.
+ * secret. Shell commands run in it, without asking; with `xr config ask on`
+ * the risky ones ask first.
  *
  * Best effort, not an OS sandbox: a shell command can still do anything the
  * user can. See README, "Local bridge".
@@ -102,7 +103,7 @@ export class Fence {
   /**
    * What to do with a shell command: run it, ask the user first, or refuse.
    * Refused: it names a secret file (also through quotes, escapes or a glob).
-   * Asked: it deletes recursively, uses sudo, runs a downloaded script, pushes
+   * Asked (only when the user turned asking on, else it runs): it deletes recursively, uses sudo, runs a downloaded script, pushes
    * with git, uploads or connects out, names a path outside, hides names
    * behind $ or backticks ($? and the like are fine), or reads whole folders
    * (grep -r, find -exec, xargs, tar, inline code) where a secret lies.
