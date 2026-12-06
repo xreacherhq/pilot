@@ -17,7 +17,7 @@ Telegram Spam FAQ (telegram.org/faq_spam, checked 2026-11-29). It gives no numbe
 - Daily message limit per account: leave it on Auto (the default). It adapts per account: a new account starts at 5 a day. A fixed number (10 to 20 is the usual range) only when the user asks, or after an account got limited.
 - Campaigns with Auto daily limit on the engine adapt per account: they go down after Telegram's flood or spam limit and up after clean days, and rest after a restriction.
 - Group joins: how many accounts may join the same group per day (default 10, max 30).
-- Messages go out in spintax so no two leads get the same text. The generator aims at about 100 variations.
+- Messages go out in spintax so no two leads get the same text. One message with 200 or more combinations is enough (the groups multiply: 4 groups of 4 options = 256); a second version only for a really different message or angle, not a rewording.
 - Don't-contact-twice rules (per account, tag or campaign) keep two accounts from messaging the same person.
 
 ## When a Telegram account stops sending
