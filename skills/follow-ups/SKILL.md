@@ -19,6 +19,6 @@ description: How many follow-ups to send, how far apart, and what to say in them
 ## How Xreacher runs them
 - **X**: follow-ups go to people who did not reply. New X campaigns default to 7 follow-ups.
 - **LinkedIn**: follow-ups go to people who accepted but did not reply; the clock starts at the accepted invite. A "Send email" step on the not-accepted path can follow up by email.
-- **Telegram**: follow-ups go to people who did not reply.
+- **Telegram**: follow-ups go to people who did not reply. Not added by default: a follow-up there uses the same daily allowance of DMs as a message to a new lead, so the allowance goes further on new leads. Add them when the user asks.
 - **Warm campaigns** (followers or engagers) send no follow-ups.
 - Follow-ups use the account's sends; on Telegram they count in its daily limit, on X they don't count in the per-account first-message cap.

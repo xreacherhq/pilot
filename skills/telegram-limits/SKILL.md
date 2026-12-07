@@ -18,6 +18,7 @@ Telegram Spam FAQ (telegram.org/faq_spam, checked 2026-11-29). It gives no numbe
 - Campaigns with Auto daily limit on the engine adapt per account: they go down after Telegram's flood or spam limit and up after clean days, and rest after a restriction.
 - Group joins: how many accounts may join the same group per day (default 10, max 30).
 - Messages go out in spintax so no two leads get the same text. One message with 200 or more combinations is enough (the groups multiply: 4 groups of 4 options = 256); a second version only for a really different message or angle, not a rewording.
+- Follow-ups count in the same daily limit as first messages, so a new campaign has the first message only; follow-ups are added when the user asks.
 - Don't-contact-twice rules (per account, tag or campaign) keep two accounts from messaging the same person.
 
 ## When a Telegram account stops sending
