@@ -42,12 +42,15 @@ xr resume              pick an older chat (also --resume, -r)
 xr login               sign in with your Xreacher account (free)
 xr logout              forget the login on this computer
 xr whoami              who is signed in, and which model answers
-xr update              get the newest version
+xr update              get the newest version now
 xr config host [url]   the Xreacher server to sign in to
 xr config ask on|off   ask before a risky shell command (off: commands just run)
-xr version             this version (also --version, -v)
+xr config autoupdate on|off   keep xr up to date in the background (on)
+xr version             this version and the build it is (--version, -v: the number only)
 xr help                this list (also --help, -h)
 ```
+
+`xr` keeps itself up to date. At a start, once a day at most and without holding anything up, it looks whether `main` has moved on; if so it builds the new version in the background, next to the installed one (`~/.xreacher/builds`), and runs it from the next start, saying "Updated to the latest Pilot." once. Nothing is replaced under a running session, and a failed look or build changes nothing. `xr config autoupdate off` stops it, `xr update` does it by hand, and `xr version` shows which build runs (and, when two installs are on your PATH, which file comes first).
 
 `xreacher` takes the same commands. Anything else after `xr` goes to Pilot as your first message (`xr "find 50 founders in Berlin"`); a single word one typo away from a command (`xr logn`) gets the list instead.
 

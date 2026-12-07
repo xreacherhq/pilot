@@ -18,6 +18,10 @@
 #
 # Until the npm release (npm still holds the 0.0.1 placeholder), or with
 # XR_CHANNEL=dev, it builds main from GitHub. It never installs the placeholder.
+# A build from GitHub is stamped with main's commit (dist/build.json): `xr version`
+# shows it, and xr keeps itself current from it. Once a day xr runs this script in the
+# background (XR_SIDE=1): a newer main is built next to the install, in
+# ~/.xreacher/builds, and xr runs that from its next start.
 #
 # Plain text when NO_COLOR is set, TERM=dumb or the output is not a terminal.
 # No animation with XREACHER_NO_ANIM=1 or CI; any key skips it. Nothing here
@@ -37,7 +41,7 @@ PAL_LIGHT='dust:180;195;206:250 dust2:140;162;178:109 deep:178;210;228:153 edge:
 # ── What can this terminal do? ──────────────────────────────────────────────────────
 setup() {
   ESC=$(printf '\033')
-  pid= log= src= tty_saved= cache_tmp= own_prefix= prefix_note= bin= linked= now= ver=
+  pid= log= src= tty_saved= cache_tmp= own_prefix= prefix_note= bin= linked= now= ver= sha= tgz= relinked= older=
   tty=0
   [ -t 1 ] && tty=1
   color=none
@@ -591,6 +595,17 @@ link_bin() {
   return 1
 }
 
+# The file a path leads to, through its links.
+real() {
+  f=$1
+  while [ -L "$f" ]; do
+    t=$(readlink "$f") || break
+    case $t in /*) f=$t ;; *) f=${f%/*}/$t ;; esac
+  done
+  d=$(cd "${f%/*}" 2>/dev/null && pwd -P) || d=${f%/*}
+  printf '%s/%s\n' "$d" "${f##*/}"
+}
+
 # ~ for the home folder, for messages.
 tilde() { case $1 in "$HOME"/*) printf '~%s\n' "${1#"$HOME"}" ;; *) printf '%s\n' "$1" ;; esac; }
 
@@ -649,17 +664,70 @@ channel() {
   case $v in '' | "$PLACEHOLDER") echo dev ;; *) echo npm ;; esac
 }
 
-# The preview: main from GitHub, built here and installed from the packed result. (npm can't
-# do it in one step: a global install of a git package skips the dev tools its build needs.)
-# Runs as the background job in $src (made by main, removed by cleanup). Each npm runs in the
-# background too, so a TERM from cleanup reaches it: a background job's children ignore Ctrl-C.
+# main from GitHub into $src, built and packed there (npm can't do it in one step: a global
+# install of a git package skips the dev tools its build needs). Sets tgz, the package, and
+# sha, main's commit, which GitHub writes into the archive's own header. The build is stamped
+# with that commit and its date (dist/build.json; the files carry the commit's time).
+# Each npm runs in the background, so a TERM reaches it: a background job's children ignore Ctrl-C.
+build_main() {
+  url="https://codeload.github.com/$REPO/tar.gz/main"
+  if command -v curl >/dev/null 2>&1; then curl -fsSL "$url"; else wget -qO- "$url"; fi >"$src/main.tgz" || return 1
+  sha=$(gzip -dc "$src/main.tgz" 2>/dev/null | dd bs=1024 count=1 2>/dev/null | tr -d '\000' | LC_ALL=C sed -n 's/.*comment=\([0-9a-f]\{40\}\).*/\1/p')
+  tar -xzf "$src/main.tgz" -C "$src" && rm -f "$src/main.tgz" && cd "$src"/*/ &&
+    { npm install --include=dev --no-audit --no-fund & kid=$!; wait "$kid"; } &&
+    { [ -z "$sha" ] || node -e 'const fs=require("fs");fs.writeFileSync("dist/build.json",JSON.stringify({commit:process.argv[1],date:fs.statSync("package.json").mtime.toISOString()}))' "$sha" 2>/dev/null || :; } &&
+    tgz=$(npm pack --ignore-scripts --silent)
+}
+
+# The preview: main from GitHub, installed from the packed result. Runs as the background job
+# in $src (made by main, removed by cleanup).
 preview() {
   kid=
   trap 'kill "$kid" 2>/dev/null; wait "$kid"; exit 143' TERM
-  url="https://codeload.github.com/$REPO/tar.gz/main"
-  { if command -v curl >/dev/null 2>&1; then curl -fsSL "$url"; else wget -qO- "$url"; fi | tar -xzf - -C "$src"; } && cd "$src"/*/ &&
-    { npm install --include=dev --no-audit --no-fund & kid=$!; wait "$kid"; } && tgz=$(npm pack --ignore-scripts --silent) &&
-    { npm install -g "./$tgz" & kid=$!; wait "$kid"; }
+  build_main && { npm install -g "./$tgz" & kid=$!; wait "$kid"; }
+}
+
+# main's commit now: one small answer from GitHub. Nothing when it can't be asked (offline,
+# too many questions from this address): the archive's own header says it too.
+latest() {
+  api="https://api.github.com/repos/$REPO/commits/main"
+  if command -v curl >/dev/null 2>&1; then s=$(curl -fsSL --max-time 20 -H 'Accept: application/vnd.github.sha' "$api" 2>/dev/null) || s=
+  else s=$(wget -qO- --timeout=20 --header='Accept: application/vnd.github.sha' "$api" 2>/dev/null) || s=; fi
+  case $s in *[!0-9a-f]*) s= ;; esac
+  [ "${#s}" -eq 40 ] && printf '%s\n' "$s"
+}
+
+# The background update. xr starts it at most once a day (XR_SIDE=1, XR_HAVE=<the commit it
+# was built from>). When main has moved past that, the new build goes next to the install, in
+# ~/.xreacher/builds/<commit>, and xr runs it from its next start (src/cli/update.ts). The
+# install on the PATH is not touched and nothing is printed: a failure changes nothing, and
+# the next day tries again. The two newest builds stay, for a session still running the older.
+side() {
+  [ "$pm" = npm ] || return 0
+  builds=${XREACHER_DIR:-$HOME/.xreacher}/builds
+  want=$(latest) || want=
+  [ -n "$want" ] && [ "$want" = "${XR_HAVE:-}" ] && return 0
+  mkdir -p "$builds" 2>/dev/null || return 0
+  prev=$(cat "$builds/current" 2>/dev/null) || prev=
+  # Built already (by another terminal, or on a day the switch was cut short).
+  if [ -n "$want" ] && [ -f "$builds/$want/node_modules/$PKG/dist/cli/run.js" ]; then printf '%s\n' "$want" >"$builds/current"; return 0; fi
+  # One at a time; a mark left by a run that was killed goes after an hour.
+  find "$builds/.busy" -maxdepth 0 -mmin +60 -exec rm -rf {} \; 2>/dev/null
+  mkdir "$builds/.busy" 2>/dev/null || return 0
+  src=$(mktemp -d 2>/dev/null) || { rmdir "$builds/.busy"; return 0; }
+  trap 'cd /; rm -rf "$src" "$builds/.busy" "$builds/.new" ${cache_tmp:+"$cache_tmp"}' EXIT
+  kid=
+  build_main >/dev/null 2>&1 || return 0
+  [ -n "$sha" ] && [ "$sha" != "${XR_HAVE:-}" ] || return 0
+  rm -rf "$builds/.new" "$builds/$sha"
+  npm install --prefix "$builds/.new" --no-audit --no-fund "./$tgz" >/dev/null 2>&1 || return 0
+  [ -f "$builds/.new/node_modules/$PKG/dist/cli/run.js" ] && [ -f "$builds/.new/node_modules/$PKG/dist/build.json" ] || return 0
+  : >"$builds/.new/new"
+  mv "$builds/.new" "$builds/$sha" && printf '%s\n' "$sha" >"$builds/current" || return 0
+  for d in "$builds"/*/; do
+    d=${d%/}
+    case ${d##*/} in "$sha" | "$prev") ;; *) rm -rf "$d" ;; esac
+  done
 }
 
 # One link with a message on it: start node, n dots, end node (flares when it lands).
@@ -781,7 +849,7 @@ main() {
   # came from the official package or the distro). Rather than stop and ask for sudo, use a
   # folder of the user's own: set it in npm's config, so later `npm i -g` works too, and add
   # it to their PATH at the end.
-  if [ "$pm" = npm ]; then
+  if [ "$pm" = npm ] && [ -z "${XR_SIDE:-}" ]; then
     gp=$(npm prefix -g 2>/dev/null </dev/null) || gp=
     if [ -d "$gp" ] && ! { [ -w "$gp/lib/node_modules" ] || { [ ! -e "$gp/lib/node_modules" ] && [ -w "$gp" ]; }; }; then
       # Install into a folder of the user's own instead of asking for sudo. Saved in npm's
@@ -800,6 +868,7 @@ main() {
     npm_config_cache="$cache_tmp"
     export npm_config_cache
   fi
+  if [ -n "${XR_SIDE:-}" ]; then side; exit 0; fi
   [ "$(channel)" = dev ] && preview=1
   if [ "$preview" = 1 ]; then
     if [ "$pm" != npm ]; then
@@ -848,21 +917,33 @@ main() {
   log=
   # A piped installer can't change the PATH of the terminal that ran it: when xr's folder is
   # not on it, link xr and xreacher into a folder that is.
+  bin=$(bin_dir) || bin=
   on_path=0
-  if ours; then on_path=1
-  else
-    bin=$(bin_dir) || bin=
-    if [ -n "$bin" ] && link_bin && ours; then on_path=1; fi
-    [ "$on_path" = 1 ] || { [ -x "$bin/xr" ] && ver=$("$bin/xr" --version 2>/dev/null </dev/null); } || ver=
-  fi
+  if ours; then
+    on_path=1
+    # The xr in front may be an older install (a global npm one from before, in another
+    # folder): then that file is made to run this install, or the last screen names it.
+    front=$(command -v xr)
+    if [ -x "$bin/xr" ] && [ "$(real "$front")" != "$(real "$bin/xr")" ]; then
+      if [ -L "$front" ] && [ -w "${front%/*}" ] && rm -f "$front" && ln -s "$bin/xr" "$front"; then
+        relinked=$front
+        if [ -L "${front%/*}/xreacher" ] && [ -e "$bin/xreacher" ]; then rm -f "${front%/*}/xreacher" && ln -s "$bin/xreacher" "${front%/*}/xreacher"; fi
+        ours || on_path=0
+      else on_path=0 older=$front; fi
+    fi
+  elif [ -n "$bin" ] && link_bin && ours; then on_path=1; fi
+  [ "$on_path" = 1 ] || { [ -x "$bin/xr" ] && ver=$("$bin/xr" --version 2>/dev/null </dev/null); } || ver=
   ok "Installed xreacher${ver:+ $ver}" "${took}s"
   [ -n "$cache_tmp" ] && note "npm's cache has files owned by root: this install used a temporary cache"
   [ -n "$prefix_note" ] && note "npm could not save the new folder; set it yourself: npm config set prefix ~/.local"
   both="xr and xreacher are"
   command -v xreacher >/dev/null 2>&1 || both="xr is"
-  if [ "$on_path" = 1 ]; then ok "$both on your PATH" "${linked:+linked in $(tilde "$linked")}"
+  if [ "$on_path" = 1 ]; then
+    ok "$both on your PATH" "${linked:+linked in $(tilde "$linked")}"
+    [ -n "$relinked" ] && note "An older xr was first on your PATH: $(tilde "$relinked") runs this install now"
   else
-    command -v xr >/dev/null 2>&1 && note "Another xr comes first on your PATH: $(command -v xr)"
+    if [ -n "$older" ]; then note "An older xr comes first on your PATH: $older"
+    elif command -v xr >/dev/null 2>&1; then note "Another xr comes first on your PATH: $(command -v xr)"; fi
     if [ -x "$bin/xr" ]; then
       path_line
       if f=$(add_path); then ok "$(tilde "$bin") is on your PATH for new terminals ($f)"; else note "Add this line to your shell profile:  $line"; fi

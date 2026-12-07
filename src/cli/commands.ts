@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Auth } from "./auth.js";
+import { FETCH_INSTALLER } from "./update.js";
 
 /** xr's own commands, in plain words; the flags they grew from keep working. */
 
@@ -14,10 +15,11 @@ export const HELP = `Xreacher Pilot: an agent for outbound, in your terminal. xr
   xr login              sign in with your Xreacher account (free)
   xr logout             forget the login on this computer
   xr whoami             who is signed in, and which model answers
-  xr update             get the newest version
+  xr update             get the newest version now (xr also does it by itself, in the background)
   xr config host [url]  the Xreacher server to sign in to (XREACHER_HOST wins)
   xr config ask on|off  ask before a risky shell command (off: commands just run)
-  xr version            this version (also --version, -v)
+  xr config autoupdate on|off  keep xr up to date in the background (on)
+  xr version            this version and the build it is (--version, -v: the number only)
   xr help               this list (also --help, -h)
 
 Inside xr: / lists the commands, ! runs a shell command, esc stops Pilot.
@@ -66,14 +68,13 @@ export function whoami(auth: Auth | null, agentDir: string): string {
   return `Not signed in (local mode). Run xr login.\nModel: ${model ? `${model}, on your own key` : "none yet (inside xr: /login for a key, /model to pick)"}`;
 }
 
-const INSTALL_URL = "https://raw.githubusercontent.com/xreacherhq/pilot/main/install.sh";
 
 /** `xr update`: the installer again (the npm release once there is one, the latest main until then). Returns the exit code. */
 export function update(run: typeof spawnSync = spawnSync, platform = process.platform): number {
   const r =
     platform === "win32"
       ? run('npm install -g "xreacher@>0.0.1"', { stdio: "inherit", shell: true })
-      : run("sh", ["-c", `if command -v curl >/dev/null 2>&1; then curl -fsSL ${INSTALL_URL}; else wget -qO- ${INSTALL_URL}; fi | sh`], {
+      : run("sh", ["-c", `${FETCH_INSTALLER} | sh`], {
           stdio: "inherit",
           // Not started at the end, and no sky: this is an update, not a first meeting.
           env: { ...process.env, XR_NO_START: "1", XREACHER_NO_ANIM: "1" },

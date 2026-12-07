@@ -168,7 +168,9 @@ describe("xr's own commands", () => {
   it("version prints this package's version, not Pi's, as a word or a flag", () => {
     const pkg = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8"));
     expect(execFileSync(process.execPath, [main, "--version"], { encoding: "utf8" }).trim()).toBe(pkg.version);
-    for (const how of ["version", "-v"]) expect(xr([how]).out, how).toBe(pkg.version);
+    expect(xr(["-v"]).out).toBe(pkg.version);
+    // The word also says which build this is (a checkout has none recorded).
+    expect(xr(["version"]).out).toMatch(new RegExp(`^${pkg.version.replace(/\./g, "\\.")} · build `));
   });
 
   it("help lists the commands, as a word or a flag", () => {
@@ -196,6 +198,16 @@ describe("xr's own commands", () => {
     expect(xr(["config", "ask", "off"], env).out).toBe("Pilot runs commands without asking.");
     expect(xr(["config", "ask"], env).out).toBe("off");
     expect(xr(["help"]).out).toContain("xr config ask on|off");
+  });
+
+  it("config autoupdate turns the background update off and on", () => {
+    const env = { XREACHER_DIR: tmp("xr-config-") };
+    expect(xr(["config", "autoupdate"], env).out).toBe("on");
+    expect(xr(["config", "autoupdate", "off"], env).out).toBe("xr stays on this build until you run xr update.");
+    expect(xr(["config", "autoupdate"], env).out).toBe("off");
+    expect(xr(["config"], env).out).toContain("autoupdate: off");
+    expect(xr(["config", "autoupdate", "on"], env).out).toBe("xr keeps itself up to date in the background.");
+    expect(xr(["help"]).out).toContain("xr config autoupdate on|off");
   });
 
   it("whoami says who is signed in and which model answers", () => {

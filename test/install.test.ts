@@ -29,6 +29,8 @@ type Opts = {
   offPath?: boolean;
   /** The folder node and npm run from is not the user's to write (system Node). */
   locked?: boolean;
+  /** GitHub's API answers with main's commit (the background update asks it first). */
+  api?: boolean;
 };
 
 /** A fresh HOME and fake tools: node, curl (GitHub's tarball of main) and npm (logs its calls). */
@@ -39,11 +41,16 @@ function fakes(opts: Opts) {
   for (const dir of [bin, home, join(root, "tmp")]) mkdirSync(dir);
   const tool = (name: string, body: string) => (writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`), chmodSync(join(bin, name), 0o755));
   tool("node", `[ "$1" = -v ] && echo v${opts.node ?? "24.11.1"}`);
-  // GitHub's tarball of main: a folder with a package.json.
-  mkdirSync(join(root, "gh", "pilot-main"), { recursive: true });
-  writeFileSync(join(root, "gh", "pilot-main", "package.json"), "{}");
-  spawnSync("tar", ["-czf", join(root, "main.tgz"), "-C", join(root, "gh"), "pilot-main"]);
-  tool("curl", `echo "curl $*" >> "${root}/calls"; cat "${root}/main.tgz"`);
+  // GitHub's tarball of main: a folder with a package.json, made by git like GitHub's (its header names the commit).
+  mkdirSync(join(root, "gh"));
+  writeFileSync(join(root, "gh", "package.json"), "{}");
+  const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "init.defaultBranch=main", ...args], { cwd: join(root, "gh"), encoding: "utf8" });
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-q", "-m", "main");
+  const sha = git("rev-parse", "HEAD").stdout.trim();
+  spawnSync("sh", ["-c", `git archive --prefix=pilot-main/ HEAD | gzip > "${root}/main.tgz"`], { cwd: join(root, "gh") });
+  tool("curl", `echo "curl $*" >> "${root}/calls"; case "$*" in *api.github.com*) ${opts.api ? `printf %s ${sha}` : "exit 22"} ;; *) cat "${root}/main.tgz" ;; esac`);
   const view = opts.latest === null ? "exit 1" : `echo '${opts.latest ?? "0.0.1"}'`;
   // The global folder is writable unless the test says otherwise. `npm config set prefix`
   // changes what the next call reports (configFails is a read-only home).
@@ -62,6 +69,8 @@ function fakes(opts: Opts) {
     `  view) ${view} ;;`,
     `  pack) echo xreacher-0.1.0.tgz ;;`,
     `  install) ${opts.slow ? `sleep 3 & wait $!; touch "${root}/finished"` : ""}`,
+    // The background update: a build of its own, next to the install.
+    `    if [ "$2" = --prefix ]; then d="$3/node_modules/xreacher/dist"; mkdir -p "$d/cli"; echo "// run" > "$d/cli/run.js"; printf '{"commit":"${sha}","date":"2026-12-07T00:00:00.000Z"}' > "$d/build.json"; exit 0; fi`,
     `    [ "$2" = -g ] || exit 0`,
     `    dest_prefix="\${npm_config_prefix:-$(cat "${prefixFile}" 2>/dev/null)}"`,
     `    if [ -n "$dest_prefix" ]; then dest="$dest_prefix/bin"; mkdir -p "$dest"; else dest="${opts.offPath ? join(global, "bin") : bin}"; mkdir -p "$dest"; fi`,
@@ -76,7 +85,7 @@ function fakes(opts: Opts) {
       ? readFileSync(join(root, "calls"), "utf8").trim().split("\n").map((c) => c.replace(/ \(in [^)]*\)$/, (m) => (m.includes("pilot-main") ? " (in the download)" : "")))
       : [];
   const started = () => (existsSync(join(root, "started")) ? readFileSync(join(root, "started"), "utf8").trim().split("\n") : []);
-  return { root, bin, home, env, calls, started, global };
+  return { root, bin, home, env, calls, started, global, sha };
 }
 
 /** install.sh as `curl ... | sh` runs it: the script on stdin, output to a pipe. */
@@ -96,6 +105,8 @@ function runInTerminal(opts: Opts = {}, f = fakes(opts)) {
 const found = (f: ReturnType<typeof fakes>, cmd: string) => spawnSync("sh", ["-c", `command -v ${cmd} >/dev/null && ${cmd} --version`], { encoding: "utf8", env: f.env }).stdout.trim();
 
 const VIEW = "npm view xreacher version --fetch-retries=0 --fetch-timeout=8000";
+/** The install itself, among npm's calls. */
+const installed = (calls: string[]) => calls.filter((c) => c.startsWith("npm install -g")).at(-1);
 
 describe("install.sh", () => {
   it("builds main from GitHub while npm holds the placeholder, and leaves no temp files", () => {
@@ -111,6 +122,8 @@ describe("install.sh", () => {
       "npm install --include=dev --no-audit --no-fund (in the download)",
       "npm pack --ignore-scripts --silent (in the download)",
       "npm install -g ./xreacher-0.1.0.tgz (in the download)",
+      // where npm put xr: is the xr on the PATH this install?
+      "npm prefix -g",
     ]);
     expect(r.stdout).toContain("Installed xreacher 0.1.0");
     expect(r.stdout).toContain("Xreacher Pilot 0.1.0 is installed.");
@@ -119,14 +132,14 @@ describe("install.sh", () => {
   });
 
   it("installs the npm release once there is one, never the placeholder", () => {
-    expect(run({ latest: "0.2.0" }).calls.at(-1)).toBe("npm install -g xreacher@>0.0.1");
+    expect(installed(run({ latest: "0.2.0" }).calls)).toBe("npm install -g xreacher@>0.0.1");
     // json=true in .npmrc quotes the version; a registry that can't be asked: the GitHub build.
-    for (const latest of ['"0.0.1"', "", null]) expect(run({ latest }).calls.at(-1), String(latest)).toBe("npm install -g ./xreacher-0.1.0.tgz (in the download)");
+    for (const latest of ['"0.0.1"', "", null]) expect(installed(run({ latest }).calls), String(latest)).toBe("npm install -g ./xreacher-0.1.0.tgz (in the download)");
   });
 
   it("XR_CHANNEL picks the channel", () => {
-    expect(run({ latest: "0.2.0", env: { XR_CHANNEL: "dev" } }).calls.at(-1)).toBe("npm install -g ./xreacher-0.1.0.tgz (in the download)");
-    expect(run({ env: { XR_CHANNEL: "npm" } }).calls).toEqual(["npm -v", "npm prefix -g", "npm config get cache", "npm install -g xreacher@>0.0.1"]);
+    expect(installed(run({ latest: "0.2.0", env: { XR_CHANNEL: "dev" } }).calls)).toBe("npm install -g ./xreacher-0.1.0.tgz (in the download)");
+    expect(run({ env: { XR_CHANNEL: "npm" } }).calls).toEqual(["npm -v", "npm prefix -g", "npm config get cache", "npm install -g xreacher@>0.0.1", "npm prefix -g"]);
   });
 
   it("stops before installing on an old Node", () => {
@@ -227,6 +240,31 @@ describe("install.sh", () => {
     expect(r.stdout).toContain("Run: xr   in the folder Pilot should work in.");
   });
 
+  it("an older xr in front on the PATH is made to run this install, or named", () => {
+    // An earlier global npm folder comes first on the PATH; the new install lands elsewhere.
+    const older = (link: boolean) => {
+      const f = fakes({ offPath: true, locked: true });
+      const dir = join(f.home, "old-npm", "bin");
+      mkdirSync(join(f.home, "old-npm", "lib"), { recursive: true });
+      mkdirSync(dir);
+      const file = link ? join(f.home, "old-npm", "lib", "xr.js") : join(dir, "xr");
+      writeFileSync(file, "#!/bin/sh\n# xreacher\necho 0.0.9\n", { mode: 0o755 });
+      if (link) symlinkSync(file, join(dir, "xr"));
+      f.env.PATH = `${dir}:${f.env.PATH}`;
+      return { f, dir, r: run({}, f) };
+    };
+    const linked = older(true);
+    expect(found(linked.f, "xr")).toBe("0.1.0");
+    expect(readlinkSync(join(linked.dir, "xr"))).toBe(join(linked.f.global, "bin", "xr"));
+    expect(linked.r.stdout).toContain("An older xr was first on your PATH: ~/old-npm/bin/xr runs this install now");
+    expect(linked.r.stdout).toContain("Installed xreacher 0.1.0");
+    // A file that is not a link is not ours to replace: it is named, with the line that puts this install in front.
+    const file = older(false);
+    expect(file.r.stdout).toContain(`An older xr comes first on your PATH: ${join(file.dir, "xr")}`);
+    expect(file.r.stdout).toContain(`Run: export PATH="${join(file.f.global, "bin")}:$PATH" && xr`);
+    expect(file.r.stdout).toContain("Installed xreacher 0.1.0");
+  });
+
   it("writes nothing when npm's global folder is writable", () => {
     const r = run();
     expect(r.calls.slice(0, 2)).toEqual(["npm -v", "npm prefix -g"]);
@@ -304,5 +342,62 @@ describe("install.sh", () => {
     expect(readdirSync(join(f.root, "tmp"))).toEqual([]); // the download and the log are gone
     await new Promise((r) => setTimeout(r, 2500));
     expect(existsSync(join(f.root, "finished"))).toBe(false); // npm was stopped, not left running
+  });
+});
+
+describe("install.sh as xr's background update (XR_SIDE)", () => {
+  const OLD = "0".repeat(40);
+  const side = (f: ReturnType<typeof fakes>, have: string) => spawnSync("sh", [], { input: script, encoding: "utf8", env: { ...f.env, XR_SIDE: "1", XR_HAVE: have } });
+  const builds = (f: ReturnType<typeof fakes>) => join(f.home, ".xreacher", "builds");
+
+  it("builds a newer main next to the install, and leaves the install and npm's settings alone", () => {
+    // A system Node too: the build needs no global folder.
+    for (const opts of [{ api: true }, { api: true, prefix: "/" }]) {
+      const f = fakes(opts);
+      expect(side(f, OLD).status).toBe(0);
+      expect(readFileSync(join(builds(f), "current"), "utf8").trim()).toBe(f.sha);
+      expect(existsSync(join(builds(f), f.sha, "node_modules", "xreacher", "dist", "cli", "run.js"))).toBe(true);
+      expect(existsSync(join(builds(f), f.sha, "new"))).toBe(true); // xr says "Updated" once, at its next start
+      expect(readdirSync(builds(f)).sort()).toEqual([f.sha, "current"].sort()); // nothing half-made is left
+      const calls = f.calls();
+      expect(calls.filter((c) => /^npm (install -g|config set)/.test(c))).toEqual([]);
+      expect(calls).toContain(`npm install --prefix ${join(builds(f), ".new")} --no-audit --no-fund ./xreacher-0.1.0.tgz (in the download)`);
+      expect(readdirSync(join(f.root, "tmp"))).toEqual([]);
+      expect(f.started()).toEqual([]);
+    }
+  });
+
+  it("does nothing when the install is main already: one small question to GitHub", () => {
+    const f = fakes({ api: true });
+    expect(side(f, f.sha).status).toBe(0);
+    expect(existsSync(builds(f))).toBe(false);
+    expect(f.calls().filter((c) => c.startsWith("curl"))).toEqual([expect.stringContaining("api.github.com/repos/xreacherhq/pilot/commits/main")]);
+  });
+
+  it("reads main's commit from the archive when GitHub's API can't be asked", () => {
+    const f = fakes({ api: false });
+    side(f, OLD);
+    expect(readFileSync(join(builds(f), "current"), "utf8").trim()).toBe(f.sha);
+    // The same build as the install: downloaded, seen to be the same, nothing made.
+    const same = fakes({ api: false });
+    side(same, same.sha);
+    expect(existsSync(join(builds(same), "current"))).toBe(false);
+    expect(readdirSync(builds(same))).toEqual([]);
+  });
+
+  it("keeps the build before the new one (a session may still run it) and drops the ones before that", () => {
+    const f = fakes({ api: true });
+    const [a, b] = ["a".repeat(40), "b".repeat(40)];
+    for (const old of [a, b]) mkdirSync(join(builds(f), old), { recursive: true });
+    writeFileSync(join(builds(f), "current"), `${b}\n`);
+    side(f, b);
+    expect(readdirSync(builds(f)).sort()).toEqual([f.sha, b, "current"].sort());
+  });
+
+  it("two at once: the second leaves it to the first", () => {
+    const f = fakes({ api: true });
+    mkdirSync(join(builds(f), ".busy"), { recursive: true });
+    side(f, OLD);
+    expect(readdirSync(builds(f))).toEqual([".busy"]);
   });
 });

@@ -48,6 +48,10 @@ function saveConfig(set: Record<string, unknown>): void {
 export const askFirst = () => readJson(configPath())?.ask === true;
 export const setAsk = (on: boolean) => saveConfig({ ask: on });
 
+/** `xr config autoupdate off`: xr stays on the installed build. On unless set off. */
+export const autoUpdate = () => readJson(configPath())?.autoupdate !== false;
+export const setAutoUpdate = (on: boolean) => saveConfig({ autoupdate: on });
+
 export function readAuth(): Auth | null {
   const auth = readJson(authPath());
   return auth?.token && auth?.host ? auth : null;
