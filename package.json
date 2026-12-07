@@ -4,6 +4,19 @@
   "description": "Open-source Claude Code for outbound and lead gen, in your terminal. Built on Pi. Not affiliated with Anthropic.",
   "license": "MIT",
   "type": "module",
+  "main": "./dist/core/index.js",
+  "types": "./dist/core/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "bin": {
     "xreacher": "dist/cli/main.js",
     "xr": "dist/cli/main.js"

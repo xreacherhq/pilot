@@ -59,15 +59,15 @@ No account? Just run `xr`: it works locally with your own model key. Pick a mode
 
 Open, in this repo (MIT):
 - the CLI and its link to the cloud (`docs/protocol.md`)
-- the agent setup on Pi
+- the agent core in `src/core/`, the code the Xreacher cloud imports from this package to run Pilot (`docs/core.md`): Pi set up for a server, the run of one turn (step cap, stop between steps, the next model when one fails, picking up after a restart), the ask-or-run gate, the repeat guard, and a user's own model reached only through a proxy. The engine underneath is [Pi](https://github.com/earendil-works/pi), also MIT.
 - the local bridge and its fence
 - generic skills in `skills/`: platform limits, email sender rules, warm-up, copywriting, follow-ups, lead sourcing, reply handling, benchmarks with sources
-- `sandboxd/`: the code sandbox server (one gVisor container per workspace)
+- `sandboxd/`: a code sandbox server you can host yourself (one gVisor container per workspace). The Xreacher cloud runs its sandboxes on hosted VMs today, not on this server.
 
 Cloud (closed, in Xreacher):
 - the lead data and data playbooks
 - sending: accounts, proxies, the campaign engine
-- Pilot's cloud tools, prompts and stats
+- what plugs into the core: Pilot's cloud tools and prompts, the rules for what needs your yes, where chats are stored, the allowance and billing, the stats
 
 Logged in, the terminal is a window onto your Pilot in the Xreacher cloud: same agent, same memory, same chats as the web app.
 
