@@ -1,6 +1,10 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { command, meant, update } from "../src/cli/commands.js";
+import { tmp } from "./tmp.js";
 
 describe("xr's commands in plain words", () => {
   it("takes the word or its old flag", () => {
@@ -28,14 +32,43 @@ describe("xr's commands in plain words", () => {
     for (const message of [["hello"], ["hi"], ["status"], ["leads"], ["hlep", "me"], ["find founders"]]) expect(meant(message), message.join(" ")).toBeUndefined();
   });
 
-  it("update runs the installer again without starting Pilot; npm on Windows", () => {
+  it("update looks for a newer main now and builds it next to the install; npm on Windows", () => {
+    const dir = tmp("xr-update-");
+    const said: string[] = [];
     const calls: any[] = [];
-    const run = ((...a: any[]) => (calls.push(a), { status: 0 })) as any;
-    expect(update(run, "linux")).toBe(0);
+    const build = { commit: "a".repeat(40), date: "2026-12-06T00:00:00.000Z" };
+    const opts = { dir, build, checkout: false, say: (line: string) => void said.push(line) };
+    /** The installer's background mode: its exit code, and the build it left as the current one. */
+    const installer = (status: number | null, lands?: string) =>
+      ((...a: any[]) => {
+        calls.push(a);
+        if (lands) {
+          mkdirSync(join(dir, "builds"), { recursive: true });
+          writeFileSync(join(dir, "builds", "current"), `${lands}\n`);
+        }
+        return { status };
+      }) as any;
+
+    expect(update(installer(0), "linux", opts)).toBe(0);
     expect(calls[0][0]).toBe("sh");
     expect(calls[0][1][1]).toContain("https://raw.githubusercontent.com/xreacherhq/pilot/main/install.sh");
-    expect(calls[0][2].env.XR_NO_START).toBe("1");
-    expect(update(((...a: any[]) => (calls.push(a), { status: null })) as any, "win32")).toBe(1);
-    expect(calls[1][0]).toBe('npm install -g "xreacher@>0.0.1"');
+    // The same mode as the daily look: told which build this is, the install on the PATH is not touched.
+    expect(calls[0][2].env).toMatchObject({ XR_SIDE: "1", XR_HAVE: build.commit, XR_NO_START: "1" });
+    expect(said.at(-1)).toBe("xr is up to date (build aaaaaaa).");
+
+    expect(update(installer(0, "b".repeat(40)), "linux", opts)).toBe(0);
+    expect(said.at(-1)).toBe("Updated to the latest Pilot (build bbbbbbb). It runs from the next start.");
+
+    expect(update(installer(1), "linux", opts)).toBe(1);
+    expect(said.at(-1)).toContain("Couldn't update now");
+
+    // A checkout is updated with git, not by this.
+    const before = calls.length;
+    expect(update(installer(0), "linux", { ...opts, checkout: true })).toBe(0);
+    expect(calls.length).toBe(before);
+    expect(said.at(-1)).toContain("git pull");
+
+    expect(update(installer(null), "win32", opts)).toBe(1);
+    expect(calls.at(-1)[0]).toBe('npm install -g "xreacher@>0.0.1"');
   });
 });

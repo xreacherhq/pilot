@@ -19,7 +19,7 @@ curl -fsSL https://raw.githubusercontent.com/xreacherhq/pilot/main/install.sh | 
 
 One line: it installs `xr` (`xreacher` is the same command) and starts Pilot right there, where you sign in free or use your own model key. Next time, run `xr` in the folder Pilot should work in. In a script or CI, or with `XR_NO_START=1`, it installs and stops.
 
-Until the npm release it builds the latest `main` from GitHub, and keeps itself on it (below).
+The script installs the npm release once there is one (until then it builds the latest `main` from GitHub). Either way `xr` then keeps itself on the latest `main` (below).
 
 Needs Node 22.19 or newer (the script checks and tells you how to get it; it never uses sudo). When npm's folder for commands is not on your PATH, the script links `xr` and `xreacher` into a folder that is (`~/.local/bin`, `~/bin`, `/usr/local/bin`), so they work in the terminal you already have open; if there is no such folder, it adds the PATH line to your shell's profile and shows the line to paste for this terminal. Or install it yourself, same package everywhere (on Windows, use npm in PowerShell; these work from the npm release on):
 

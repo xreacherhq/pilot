@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { autoUpdate, configDir } from "./auth.js";
@@ -11,7 +11,8 @@ import { autoUpdate, configDir } from "./auth.js";
  * and looks whether main has moved past this build. If it has, it builds the new one next to
  * the installed one, in ~/.xreacher/builds/<commit>, and main.ts runs that from the next start.
  * The install on the PATH is never touched: an open session, a second terminal and a failed
- * update lose nothing. `xr config autoupdate off` stops it; `xr update` does it by hand.
+ * update lose nothing. `xr config autoupdate off` stops it; `xr update` does the same look now.
+ * It follows main also once npm holds a release: the release is what a new install starts on.
  */
 
 /** What a build was made from: main's commit and that commit's date (dist/build.json, written by the installer). */
@@ -24,8 +25,8 @@ export const FETCH_INSTALLER = `if command -v curl >/dev/null 2>&1; then curl -f
 const DAY = 24 * 60 * 60_000;
 /** This build's dist folder. */
 const DIST = fileURLToPath(new URL("..", import.meta.url));
-/** A checkout of the repo (it has src/ next to dist/; an install does not): it runs itself and never updates. */
-const CHECKOUT = existsSync(join(DIST, "..", "src"));
+/** A checkout of the repo (it has src/ next to dist/; an install does not) or a one-off `npx xreacher`: it runs itself and never updates. */
+export const CHECKOUT = existsSync(join(DIST, "..", "src")) || DIST.split(sep).includes("_npx");
 
 /** The build a dist folder holds, or null: an install from before builds were recorded, or a checkout. */
 export function buildOf(dist: string): Build | null {

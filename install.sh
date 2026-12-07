@@ -702,32 +702,36 @@ latest() {
 # ~/.xreacher/builds/<commit>, and xr runs it from its next start (src/cli/update.ts). The
 # install on the PATH is not touched and nothing is printed: a failure changes nothing, and
 # the next day tries again. The two newest builds stay, for a session still running the older.
+# `xr update` runs the same thing in front and reads the result: 0 is up to date or updated.
+# It follows main also once npm holds a release (the release is what a new install starts on).
 side() {
-  [ "$pm" = npm ] || return 0
+  [ "$pm" = npm ] || return 1
   builds=${XREACHER_DIR:-$HOME/.xreacher}/builds
   want=$(latest) || want=
   [ -n "$want" ] && [ "$want" = "${XR_HAVE:-}" ] && return 0
-  mkdir -p "$builds" 2>/dev/null || return 0
+  mkdir -p "$builds" 2>/dev/null || return 1
   prev=$(cat "$builds/current" 2>/dev/null) || prev=
   # Built already (by another terminal, or on a day the switch was cut short).
   if [ -n "$want" ] && [ -f "$builds/$want/node_modules/$PKG/dist/cli/run.js" ]; then printf '%s\n' "$want" >"$builds/current"; return 0; fi
   # One at a time; a mark left by a run that was killed goes after an hour.
   find "$builds/.busy" -maxdepth 0 -mmin +60 -exec rm -rf {} \; 2>/dev/null
   mkdir "$builds/.busy" 2>/dev/null || return 0
-  src=$(mktemp -d 2>/dev/null) || { rmdir "$builds/.busy"; return 0; }
+  src=$(mktemp -d 2>/dev/null) || { rmdir "$builds/.busy"; return 1; }
   trap 'cd /; rm -rf "$src" "$builds/.busy" "$builds/.new" ${cache_tmp:+"$cache_tmp"}' EXIT
   kid=
-  build_main >/dev/null 2>&1 || return 0
-  [ -n "$sha" ] && [ "$sha" != "${XR_HAVE:-}" ] || return 0
+  build_main >/dev/null 2>&1 || return 1
+  [ -n "$sha" ] || return 1
+  [ "$sha" != "${XR_HAVE:-}" ] || return 0
   rm -rf "$builds/.new" "$builds/$sha"
-  npm install --prefix "$builds/.new" --no-audit --no-fund "./$tgz" >/dev/null 2>&1 || return 0
-  [ -f "$builds/.new/node_modules/$PKG/dist/cli/run.js" ] && [ -f "$builds/.new/node_modules/$PKG/dist/build.json" ] || return 0
+  npm install --prefix "$builds/.new" --no-audit --no-fund "./$tgz" >/dev/null 2>&1 || return 1
+  [ -f "$builds/.new/node_modules/$PKG/dist/cli/run.js" ] && [ -f "$builds/.new/node_modules/$PKG/dist/build.json" ] || return 1
   : >"$builds/.new/new"
-  mv "$builds/.new" "$builds/$sha" && printf '%s\n' "$sha" >"$builds/current" || return 0
+  mv "$builds/.new" "$builds/$sha" && printf '%s\n' "$sha" >"$builds/current" || return 1
   for d in "$builds"/*/; do
     d=${d%/}
     case ${d##*/} in "$sha" | "$prev") ;; *) rm -rf "$d" ;; esac
   done
+  return 0
 }
 
 # One link with a message on it: start node, n dots, end node (flares when it lands).
@@ -868,7 +872,7 @@ main() {
     npm_config_cache="$cache_tmp"
     export npm_config_cache
   fi
-  if [ -n "${XR_SIDE:-}" ]; then side; exit 0; fi
+  if [ -n "${XR_SIDE:-}" ]; then side; exit $?; fi
   [ "$(channel)" = dev ] && preview=1
   if [ "$preview" = 1 ]; then
     if [ "$pm" != npm ]; then

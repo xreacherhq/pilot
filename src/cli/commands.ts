@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Auth } from "./auth.js";
-import { FETCH_INSTALLER } from "./update.js";
+import { type Auth, configDir } from "./auth.js";
+import { type Build, CHECKOUT, FETCH_INSTALLER, thisBuild } from "./update.js";
 
 /** xr's own commands, in plain words; the flags they grew from keep working. */
 
@@ -15,7 +15,7 @@ export const HELP = `Xreacher Pilot: an agent for outbound, in your terminal. xr
   xr login              sign in with your Xreacher account (free)
   xr logout             forget the login on this computer
   xr whoami             who is signed in, and which model answers
-  xr update             get the newest version now (xr also does it by itself, in the background)
+  xr update             get the newest version now (xr also does it by itself, once a day)
   xr config host [url]  the Xreacher server to sign in to (XREACHER_HOST wins)
   xr config ask on|off  ask before a risky shell command (off: commands just run)
   xr config autoupdate on|off  keep xr up to date in the background (on)
@@ -69,15 +69,37 @@ export function whoami(auth: Auth | null, agentDir: string): string {
 }
 
 
-/** `xr update`: the installer again (the npm release once there is one, the latest main until then). Returns the exit code. */
-export function update(run: typeof spawnSync = spawnSync, platform = process.platform): number {
-  const r =
-    platform === "win32"
-      ? run('npm install -g "xreacher@>0.0.1"', { stdio: "inherit", shell: true })
-      : run("sh", ["-c", `${FETCH_INSTALLER} | sh`], {
-          stdio: "inherit",
-          // Not started at the end, and no sky: this is an update, not a first meeting.
-          env: { ...process.env, XR_NO_START: "1", XREACHER_NO_ANIM: "1" },
-        });
-  return r.status ?? 1;
+/**
+ * `xr update`: the daily background look (cli/update.ts), now and in front. Main's newest build
+ * goes next to the install and runs from the next start; the install on the PATH stays as it
+ * is. Returns the exit code.
+ */
+export function update(
+  run: typeof spawnSync = spawnSync,
+  platform = process.platform,
+  opts: { dir?: string; build?: Build | null; checkout?: boolean; say?: (line: string) => void } = {},
+): number {
+  const { dir = configDir(), build = thisBuild(), checkout = CHECKOUT, say = console.log } = opts;
+  // No shell for the installer on Windows: npm's release is the update there.
+  if (platform === "win32") return run('npm install -g "xreacher@>0.0.1"', { stdio: "inherit", shell: true }).status ?? 1;
+  if (checkout) return say("This xr is a checkout of the repo (or an npx run): update it with git pull and npm run build."), 0;
+  const current = () => {
+    try {
+      return readFileSync(join(dir, "builds", "current"), "utf8").trim();
+    } catch {
+      return "";
+    }
+  };
+  const before = current();
+  say("Looking for a newer Pilot...");
+  // The installer is fetched whole first: without it (no network) this is a failure, not "nothing new".
+  const r = run("sh", ["-c", `s=$(${FETCH_INSTALLER}) && [ -n "$s" ] || exit 1; printf '%s\\n' "$s" | sh`], {
+    stdio: ["ignore", "ignore", "inherit"],
+    env: { ...process.env, XR_SIDE: "1", XR_HAVE: build?.commit ?? "", XR_NO_START: "1", XREACHER_NO_ANIM: "1" },
+  });
+  const after = current();
+  if (r.status !== 0) return say("Couldn't update now (no network, or the build failed). xr tries again by itself, once a day."), 1;
+  if (after && after !== before && after !== build?.commit) say(`Updated to the latest Pilot (build ${after.slice(0, 7)}). It runs from the next start.`);
+  else say(`xr is up to date${build ? ` (build ${build.commit.slice(0, 7)})` : ""}.`);
+  return 0;
 }
