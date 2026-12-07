@@ -19,7 +19,7 @@ curl -fsSL https://raw.githubusercontent.com/xreacherhq/pilot/main/install.sh | 
 
 One line: it installs `xr` (`xreacher` is the same command) and starts Pilot right there, where you sign in free or use your own model key. Next time, run `xr` in the folder Pilot should work in. In a script or CI, or with `XR_NO_START=1`, it installs and stops.
 
-From launch day the same script is at `curl -fsSL https://xreacher.com/install.sh | sh`. Until the npm release it builds the latest `main` from GitHub, and signing in to Xreacher opens with that release: until then, use your own model key.
+Until the npm release it builds the latest `main` from GitHub, and keeps itself on it (below).
 
 Needs Node 22.19 or newer (the script checks and tells you how to get it; it never uses sudo). When npm's folder for commands is not on your PATH, the script links `xr` and `xreacher` into a folder that is (`~/.local/bin`, `~/bin`, `/usr/local/bin`), so they work in the terminal you already have open; if there is no such folder, it adds the PATH line to your shell's profile and shows the line to paste for this terminal. Or install it yourself, same package everywhere (on Windows, use npm in PowerShell; these work from the npm release on):
 
@@ -62,7 +62,7 @@ No account? Just run `xr`: it works locally with your own model key. Pick a mode
 
 Open, in this repo (MIT):
 - the CLI and its link to the cloud (`docs/protocol.md`)
-- the agent core in `src/core/`, the code the Xreacher cloud imports from this package to run Pilot (`docs/core.md`; our test environment runs on the import since 2026-12-07, xreacher.com switches with its next release): Pi set up for a server, the run of one turn (step cap, stop between steps, the next model when one fails, picking up after a restart), the ask-or-run gate, the repeat guard, and a user's own model reached only through a proxy. The engine underneath is [Pi](https://github.com/earendil-works/pi), also MIT.
+- the agent core in `src/core/`, the code the Xreacher cloud imports from this package to run Pilot (`docs/core.md`; xreacher.com has run on this import since 2026-12-07): Pi set up for a server, the run of one turn (step cap, stop between steps, the next model when one fails, picking up after a restart), the ask-or-run gate, the repeat guard, and a user's own model reached only through a proxy. The engine underneath is [Pi](https://github.com/earendil-works/pi), also MIT.
 - the local bridge and its fence
 - generic skills in `skills/`: platform limits, email sender rules, warm-up, copywriting, follow-ups, lead sourcing, reply handling, benchmarks with sources
 - `sandboxd/`: a code sandbox server you can host yourself (one gVisor container per workspace). The Xreacher cloud runs its sandboxes on hosted VMs today, not on this server.
@@ -88,7 +88,8 @@ Each `xr` start is a new chat, so two terminals never mix; memory is shared acro
 Logged in, while `xr` is open, the cloud Pilot can use your computer:
 - list, read, write and edit files in the folder where you started `xr`
 - run shell commands there
-- send a file from that folder to your Xreacher workspace, whole (a CSV becomes a lead list without its rows passing through the chat). When Pilot needs a file and can't find it, the terminal shows the folder's CSVs and spreadsheets to choose from, or you type a path
+- find a file you mention ("contact the seo csv") in that folder before asking for it, then in your workspace's files and lead lists
+- send a file from that folder to your Xreacher workspace, whole (a CSV becomes a lead list without its rows passing through the chat). When Pilot needs a file and can't find it anywhere, the terminal shows the folder's CSVs and spreadsheets to choose from, or you type a path
 - read real websites in your own AliasMode browser: pages as text and links, its own tab, your IP and your profiles (AliasMode's local API on 127.0.0.1:50400). Use it when `web_fetch` comes back empty, as placeholders, as a challenge or 403, or without the links you need. It never logs in, buys, posts or messages.
 
 The fence, checked on your computer before anything runs:

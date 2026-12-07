@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/xreacherhq/pilot/main/install.sh | sh
 #
-# (https://xreacher.com/install.sh serves this same file from launch day.)
+# (https://xreacher.com/install.sh serves a copy of this file.)
 # Checks for Node 22.19+, then installs the CLI with npm (or pnpm, or bun) while
 # a sky plays: stars are leads, they link up around the XREACHER wordmark in two
 # seconds, then messages keep running along the links and some leads answer until

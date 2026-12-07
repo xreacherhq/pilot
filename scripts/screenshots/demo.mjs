@@ -22,7 +22,7 @@ for (const dir of [join(home, ".xreacher"), cwd, bin]) mkdirSync(dir, { recursiv
 writeFileSync(join(home, ".xreacher", "auth.json"), JSON.stringify({ host: cloud.host, token: "xrk_demo", email: "you@example.com" }), { mode: 0o600 });
 const tool = (name, body) => (writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`), chmodSync(join(bin, name), 0o755));
 tool("curl", `cat ${resolve("install.sh")}`);
-tool("npm", `case $1 in -v) echo 11.6.2 ;; view) echo 0.1.0 ;; install) sleep 3; printf '#!/bin/sh\\nexec ${process.execPath} ${resolve("dist/cli/main.js")} "$@"\\n' > ${bin}/xr; chmod +x ${bin}/xr ;; esac`);
+tool("npm", `case $1 in -v) echo 11.6.2 ;; view) echo 0.1.0 ;; install) sleep 3; for c in xr xreacher; do printf '#!/bin/sh\\nexec ${process.execPath} ${resolve("dist/cli/main.js")} "$@"\\n' > ${bin}/$c; chmod +x ${bin}/$c; done ;; esac`);
 for (const t of ["fd", "rg"]) tool(t, "exit 0");
 
 const tmux = tmuxOn("xr-demo");
