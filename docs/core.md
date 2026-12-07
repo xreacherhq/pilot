@@ -5,6 +5,10 @@ is closed, but it does not carry a copy of this code: it installs this package
 at a pinned commit and imports `xreacher/core`. What is Pilot's own (its tools,
 its prompt, its rules, its storage) is passed in through the options below.
 
+Status, 2026-12-07: our test environment runs on this import. xreacher.com
+switches with its next release; until then it runs the same code from a copy
+inside the closed app.
+
 The engine itself is [Pi](https://github.com/earendil-works/pi). Pi runs the
 model and the tools. The core is everything around one turn of it on a server.
 
