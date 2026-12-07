@@ -97,7 +97,13 @@ function run(opts: Opts = {}, f = fakes(opts)) {
 /** The same in a real terminal (a pty from util-linux's script); the script still comes down a pipe. */
 function runInTerminal(opts: Opts = {}, f = fakes(opts)) {
   writeFileSync(join(f.root, "install.sh"), script);
-  const out = spawnSync("script", ["-qec", `cat "${join(f.root, "install.sh")}" | sh`, "/dev/null"], { encoding: "utf8", env: { XREACHER_NO_ANIM: "1", ...f.env }, input: "" });
+  // script runs its command with $SHELL, and the user's shell here (zsh, for the rc file the installer
+  // picks) need not be installed where the tests run: script gets sh, the installer still sees theirs.
+  const out = spawnSync("script", ["-qec", `export SHELL="${f.env.SHELL}"; cat "${join(f.root, "install.sh")}" | sh`, "/dev/null"], {
+    encoding: "utf8",
+    env: { XREACHER_NO_ANIM: "1", ...f.env, SHELL: "/bin/sh" },
+    input: "",
+  });
   return { ...out, f, started: f.started(), tmpLeft: readdirSync(join(f.root, "tmp")) };
 }
 

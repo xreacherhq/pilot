@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { visibleWidth } from "@earendil-works/pi-tui";
@@ -186,7 +186,14 @@ describe("Pi settings", () => {
   });
 
   it("ship in the npm package", () => {
-    const out = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: join(__dirname, ".."), encoding: "utf8" });
+    // Packed from a copy that has no scripts. In the repo itself npm 10 (Node 22) runs `prepare`
+    // even with --ignore-scripts: a rebuild that empties dist/ under the tests running beside this one.
+    const root = join(__dirname, "..");
+    const copy = tmp("xr-pack-");
+    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    writeFileSync(join(copy, "package.json"), JSON.stringify({ ...pkg, scripts: {} }));
+    for (const f of pkg.files as string[]) cpSync(join(root, f), join(copy, f), { recursive: true });
+    const out = execFileSync("npm", ["pack", "--dry-run", "--json"], { cwd: copy, encoding: "utf8" });
     const files = JSON.parse(out)[0].files.map((f: any) => f.path);
     expect(files).toEqual(expect.arrayContaining(["themes/xreacher.json", "themes/xreacher-light.json", "dist/cli/splash.js", "dist/cli/main.js"]));
   });
