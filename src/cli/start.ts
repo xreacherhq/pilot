@@ -11,7 +11,7 @@ import { cloudExtension } from "./cloud.js";
 import { localExtension, xreacherSignIn } from "./local.js";
 
 /** The tools Pi runs logged in: what the cloud may ask for, plus Pilot's dialogs. */
-const CLOUD_TOOLS = "ls,read,write,edit,bash,aliasmode,local_browser,xreacher_ask,xreacher_confirm";
+const CLOUD_TOOLS = "ls,read,write,edit,bash,aliasmode,local_browser,upload,xreacher_ask,xreacher_confirm";
 
 /**
  * Pi's own "/bug" hints (after an error, and after a crash) send reports to
@@ -236,7 +236,7 @@ export async function start(args: string[], auth: Auth | null): Promise<void> {
   xreacherLoginMenu();
   preparePi(getAgentDir());
   const cwd = process.cwd();
-  const bridge = bridgeExtension(new Fence(cwd));
+  const bridge = bridgeExtension(new Fence(cwd), undefined, auth);
   if (auth) {
     cloudCommandPalette();
     cloudSettings(undefined, () => auth, () => auth.host);

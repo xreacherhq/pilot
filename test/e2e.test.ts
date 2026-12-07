@@ -23,8 +23,16 @@ describe("xr -p, logged in, against a fake cloud", () => {
   it("streams a turn with bridge calls through the fence, and runs a shell loop without asking", async () => {
     const results = new Map<string, (r: any) => void>();
     const turns: any[] = [];
+    const uploads: string[] = [];
     const server = createServer(async (req, res) => {
       if (req.headers.authorization !== "Bearer xrk_test") return res.writeHead(401).end("{}");
+      if (req.url === "/api/agent/files") {
+        // The workspace's files: one multipart file in, its line for Pilot out.
+        let raw = "";
+        for await (const c of req) raw += c;
+        uploads.push(raw);
+        return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ id: "f1", name: "leads.csv", size: 22, note: "[file leads.csv · id f1 · 22 B]" }));
+      }
       if (req.url === "/api/pilot/cli/bridge") {
         const r = await body(req);
         results.get(r.id)?.(r);
@@ -44,7 +52,13 @@ describe("xr -p, logged in, against a fake cloud", () => {
       // A loop with $, a glob and a pipe: it runs, nobody is asked (print mode has no one to ask).
       const loop = await call("b3", "bash", { command: 'for f in *.csv; do echo "=== $f ==="; wc -l "$f" | cat; head -3 "$f"; echo; done' });
       const ran = !loop.isError && loop.text.includes("=== leads.csv ===") && loop.text.includes("Ann,@ann");
-      send({ type: "text", delta: `leads: ${csv.text.includes("Ann,@ann") ? "read" : "missing"}; env: ${env.isError ? "refused" : "LEAKED"}; loop: ${ran ? "ran" : `NOT RUN ${loop.text}`}` });
+      // A file for the cloud goes up whole; one outside the folder or a secret does not; no terminal, no picker.
+      const up = await call("b4", "upload", { path: "leads.csv" });
+      const out = await call("b5", "upload", { path: "../elsewhere.csv" });
+      const secret = await call("b6", "upload", { path: ".env" });
+      const pick = await call("b7", "upload", {});
+      const sent = !up.isError && up.text === "[file leads.csv · id f1 · 22 B]" && out.isError && secret.isError && pick.isError && pick.text.includes("no terminal");
+      send({ type: "text", delta: `leads: ${csv.text.includes("Ann,@ann") ? "read" : "missing"}; env: ${env.isError ? "refused" : "LEAKED"}; loop: ${ran ? "ran" : `NOT RUN ${loop.text}`}; upload: ${sent ? "sent" : `WRONG ${up.text} | ${out.text} | ${secret.text} | ${pick.text}`}` });
       send({ type: "done", conversationId: "t1" });
       res.end();
     });
@@ -79,9 +93,13 @@ describe("xr -p, logged in, against a fake cloud", () => {
     server.close();
 
     expect(out.stderr).toBe("");
-    expect(out.stdout).toContain("leads: read; env: refused; loop: ran");
+    expect(out.stdout).toContain("leads: read; env: refused; loop: ran; upload: sent");
+    // One upload reached the cloud, with the file's name and bytes and the login.
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]).toContain('filename="leads.csv"');
+    expect(uploads[0]).toContain("Ann,@ann");
     expect(out.code).toBe(0);
-    expect(turns).toEqual([{ message: "Import leads.csv", newThread: true, bridge: { cwd: expect.stringContaining("proj"), os: process.platform, tools: ["ls", "read", "write", "edit", "bash", "aliasmode", "local_browser"] } }]);
+    expect(turns).toEqual([{ message: "Import leads.csv", newThread: true, bridge: { cwd: expect.stringContaining("proj"), os: process.platform, tools: ["ls", "read", "write", "edit", "bash", "aliasmode", "local_browser", "upload"] } }]);
   }, 60_000);
 });
 

@@ -331,8 +331,8 @@ export function wakeupsText(w: WakeupList | null, now = new Date()): string {
   return [...head, ...rows].join("\n");
 }
 
-/** The local tools the cloud may call, as the CLI offers them. */
-export const OFFERED = [...BRIDGE_TOOLS];
+/** The local tools the cloud may call, as the CLI offers them: the bridge's, and upload (bridge/upload.ts). */
+export const OFFERED = [...BRIDGE_TOOLS, "upload"] as (typeof BRIDGE_TOOLS)[number][];
 
 /** Pick a chat to talk in: a new one, the main thread (check-ins write there) or an older one. */
 export async function pickChat(

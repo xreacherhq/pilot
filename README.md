@@ -85,6 +85,7 @@ Each `xr` start is a new chat, so two terminals never mix; memory is shared acro
 Logged in, while `xr` is open, the cloud Pilot can use your computer:
 - list, read, write and edit files in the folder where you started `xr`
 - run shell commands there
+- send a file from that folder to your Xreacher workspace, whole (a CSV becomes a lead list without its rows passing through the chat). When Pilot needs a file and can't find it, the terminal shows the folder's CSVs and spreadsheets to choose from, or you type a path
 - read real websites in your own AliasMode browser: pages as text and links, its own tab, your IP and your profiles (AliasMode's local API on 127.0.0.1:50400). Use it when `web_fetch` comes back empty, as placeholders, as a challenge or 403, or without the links you need. It never logs in, buys, posts or messages.
 
 The fence, checked on your computer before anything runs:
