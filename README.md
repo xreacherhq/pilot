@@ -64,7 +64,7 @@ Open, in this repo (MIT):
 - the CLI and its link to the cloud (`docs/protocol.md`)
 - the agent core in `src/core/`, the code the Xreacher cloud imports from this package to run Pilot (`docs/core.md`; xreacher.com has run on this import since 2026-12-07): Pi set up for a server, the run of one turn (step cap, stop between steps, the next model when one fails, picking up after a restart), the ask-or-run gate, the repeat guard, and a user's own model reached only through a proxy. The engine underneath is [Pi](https://github.com/earendil-works/pi), also MIT.
 - the local bridge and its fence
-- generic skills in `skills/`: platform limits, email sender rules, warm-up, copywriting, follow-ups, lead sourcing, reply handling, benchmarks with sources
+- generic skills in `skills/` (17): platform limits, email sender rules and deliverability gates, warm-up, copywriting, follow-ups, lead sourcing, reply handling, campaign diagnosis, cold calling and Instagram DM facts, AliasMode basics and troubleshooting, benchmarks with sources
 - `sandboxd/`: a code sandbox server you can host yourself (one gVisor container per workspace). The Xreacher cloud runs its sandboxes on hosted VMs today, not on this server.
 
 Cloud (closed, in Xreacher):
