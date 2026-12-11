@@ -3,9 +3,9 @@
  * then CDP over Node's built-in WebSocket. Text and links only (no screenshots).
  *
  * The same driver runs in two places:
- *  - inside the workspace's E2B VM (cloud), where AliasMode is baked into the
- *    `pilot-browser` template and a loopback relay keeps every byte on E2B's
- *    tunnel (that is what stops WebRTC/QUIC leaking the VM's own IP);
+ *  - inside the workspace's cloud VM, where AliasMode is baked into the
+ *    `pilot-browser` template and a loopback relay keeps every byte on the
+ *    VM's tunnel (that is what stops WebRTC/QUIC leaking the VM's own IP);
  *  - on the user's computer (CLI bridge), driving their own AliasMode.
  *
  * Ops: open, read, extract, eval, click, type, scroll, close, profiles, new_profile.
