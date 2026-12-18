@@ -44,6 +44,8 @@ export type CloudEvent =
     }
   | { type: "bridge"; id: string; tool: BridgeTool; args: Record<string, unknown> }
   | { type: "notice"; text: string }
+  /** A message sent with steer() while the turn ran: Pilot has just read it. */
+  | { type: "steered"; id: string; text: string }
   /** The turn's chat, as soon as the cloud knows it. */
   | { type: "thread"; conversationId: string }
   /** The turn ended with work left (Pilot restarted, a request's time ran out): send a turn with no message after `afterMs`. */
@@ -129,6 +131,17 @@ export class CloudApi {
   /** A 404 means the cloud stopped waiting for this call (it took too long): the turn reads on. */
   async bridge(result: BridgeResult): Promise<void> {
     await this.call("/api/pilot/cli/bridge", { method: "POST", body: JSON.stringify(result) }, 404);
+  }
+
+  /**
+   * A message for the turn running on this chat: Pilot reads it after its
+   * current step and says so with `steered`. False when no turn runs there
+   * (or the server is older: 404): send it as a turn instead.
+   */
+  async steer(req: { conversationId: string; id: string; text: string }): Promise<boolean> {
+    const res = await this.call("/api/pilot/cli/steer", { method: "POST", body: JSON.stringify(req) }, 404);
+    if (res.status === 404) return false;
+    return Boolean(((await res.json().catch(() => ({}))) as { queued?: boolean }).queued);
   }
 
   async threads(): Promise<ThreadList> {

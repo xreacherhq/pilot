@@ -78,6 +78,10 @@ The stream then carries on. Arguments follow Pi's own tools (pi-coding-agent 1.6
 
 The CLI decides what runs: see "Local bridge" in the README. A refused call comes back with `isError: true` and the reason as text.
 
+## Messages while a turn runs
+
+`POST /api/pilot/cli/steer` with `{ "conversationId": "...", "id": "<your id>", "text": "..." }`, answered `{ "queued": true }` when a turn is running on that chat. The turn reads it after its current step and sends `{ "type": "steered", "id": "...", "text": "..." }` in its stream. `queued: false` (or `404` from an older server): no turn runs there, send it as a turn. A message the turn ends without reading is dropped by the cloud: send it as the next turn.
+
 ## Chats
 
 `GET /api/pilot/cli/threads` answers `{ main, threads: [{ id, title, updatedAt }] }`: the 20 latest chats and the main thread's id. `/threads` in the CLI uses it.

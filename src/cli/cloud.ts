@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import {
   createAssistantMessageEventStream,
   type Api,
@@ -50,6 +52,10 @@ export class CloudDriver {
   private events: AsyncGenerator<CloudEvent> | null = null;
   private abort: AbortController | null = null;
   private waiting: Waiting | null = null;
+  /** Messages sent to the running turn (steer) that it has not read yet. */
+  private unread = new Map<string, string>();
+  /** What the turn never read, when it ends: sent as the next message. */
+  onUnread: (text: string) => void = () => {};
 
   constructor(
     private readonly api: CloudApi,
@@ -77,6 +83,31 @@ export class CloudDriver {
     if (last?.role === "toolResult") return none();
     const user = [...context.messages].reverse().find((m: any) => m.role === "user") as any;
     return this.start({ message: textOf(user?.content).trim() });
+  }
+
+  /**
+   * A message typed while a turn streams goes to that turn, which reads it
+   * after its current step. False: no turn to send it to (Pi queues it as usual).
+   */
+  async steer(text: string): Promise<boolean> {
+    if (!this.events || !this.conversationId) return false;
+    const id = randomUUID();
+    this.unread.set(id, text);
+    const queued = await this.api.steer({ conversationId: this.conversationId, id, text }).catch(() => false);
+    if (!queued) this.unread.delete(id);
+    return queued;
+  }
+
+  /** The turn read it: the words to show where it did. */
+  read(id: string): boolean {
+    return this.unread.delete(id);
+  }
+
+  /** The turn's stream ended for good (a carry-on keeps them): what it never read is sent as the next message. */
+  settle(): void {
+    const left = [...this.unread.values()];
+    this.unread.clear();
+    for (const text of left) this.onUnread(text);
   }
 
   wait(w: Waiting): void {
@@ -209,6 +240,10 @@ export function cloudStream(driver: CloudDriver, sleep: (ms: number, signal?: Ab
               else if (e.type === "tool" && e.status === "running") w.step(`› ${e.title}`);
               else if (e.type === "tool" && e.status === "error" && e.result) w.step(`  failed: ${e.result}`);
               else if (e.type === "notice") w.text(`\n\n${e.text}\n\n`);
+              // What the user sent while it worked, where Pilot read it.
+              else if (e.type === "steered") {
+                if (driver.read(e.id)) w.text(`\n\n> ${e.text.replace(/\n/g, "\n> ")}\n\n`);
+              }
               else if (e.type === "error") {
                 failed = true;
                 w.text(`\n\n**Error:** ${e.message}`);
@@ -257,6 +292,7 @@ export function cloudStream(driver: CloudDriver, sleep: (ms: number, signal?: Ab
         }
         if (!bridged) {
           driver.close();
+          driver.settle();
           if (confirm) {
             const callId = `xr_confirm_${confirm.approvalId}`;
             w.call(callId, "xreacher_confirm", { title: confirm.title, body: confirm.body, confirmLabel: confirm.confirmLabel });
@@ -272,6 +308,7 @@ export function cloudStream(driver: CloudDriver, sleep: (ms: number, signal?: Ab
         stream.push({ type: "done", reason: output.stopReason as "stop" | "toolUse", message: output });
       } catch (error) {
         driver.close();
+        driver.settle();
         output.stopReason = options?.signal?.aborted ? "aborted" : "error";
         const said = error instanceof Error ? error.message : String(error);
         // The stream broke mid-turn (undici's "terminated"): Pilot restarted, the next message works.
@@ -564,6 +601,14 @@ export function cloudExtension(
         if (ctx.isIdle()) void refresh();
       }, 60_000);
       timer.unref?.();
+    });
+    // Enter while Pilot works: the message goes to the running turn now, not after it ends.
+    driver.onUnread = (text) => pi.sendUserMessage(text, { deliverAs: "followUp" });
+    pi.on("input", async (e, ctx) => {
+      if (e.streamingBehavior !== "steer" || e.images?.length || e.text.trimStart().startsWith("/")) return { action: "continue" };
+      if (!(await driver.steer(e.text))) return { action: "continue" };
+      ctx.ui.notify("Sent. Pilot reads it after its current step.", "info");
+      return { action: "handled" };
     });
     pi.on("agent_end", async () => {
       if (timer) void refresh();

@@ -224,6 +224,47 @@ describe("the cloud as Pi's model", () => {
     expect(message.errorMessage).toContain("Send your message again");
   });
 
+  it("sends a message typed mid-turn to the running turn, shows it where Pilot read it, and sends one it never read as the next message", async () => {
+    let go!: () => void;
+    const typed = new Promise<void>((r) => (go = r));
+    const steers: any[] = [];
+    const cloud = fakeCloud([
+      async function* () {
+        yield { type: "thread", conversationId: "t1" };
+        yield { type: "text", delta: "Searching." };
+        await typed;
+        yield { type: "steered", id: steers[0].id, text: "Only Fortune 500" };
+        yield { type: "text", delta: "Fortune 500 only, then." };
+        yield { type: "done", conversationId: "t1" };
+      },
+    ]);
+    (cloud.api as any).steer = async (req: any) => (steers.push(req), true);
+    const driver = new CloudDriver(cloud.api, undefined);
+    const later: string[] = [];
+    driver.onUnread = (text) => later.push(text);
+    // Nothing streams yet: Pi queues it as usual.
+    expect(await driver.steer("too early")).toBe(false);
+    const s = cloudStream(driver)(model, { messages: [user("Find leads")] } as any);
+    const it = s[Symbol.asyncIterator]();
+    while ((await it.next()).value?.type !== "text_delta");
+    expect(await driver.steer("Only Fortune 500")).toBe(true);
+    expect(await driver.steer("and in the US")).toBe(true);
+    expect(steers.map((x) => [x.conversationId, x.text])).toEqual([
+      ["t1", "Only Fortune 500"],
+      ["t1", "and in the US"],
+    ]);
+    go();
+    for (;;) if ((await it.next()).done) break;
+    expect(textOfMessage(await s.result())).toBe("Searching.\n\n> Only Fortune 500\n\nFortune 500 only, then.");
+    expect(later).toEqual(["and in the US"]);
+  });
+
+  it("an older server without steer (404) takes nothing: Pi queues the message as before", async () => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 404 }));
+    const api = new CloudApi("https://x", "k", fetchImpl as any);
+    expect(await api.steer({ conversationId: "t1", id: "m", text: "hi" })).toBe(false);
+  });
+
   it("reports a cloud that can't be reached as an error", async () => {
     const api = { turn: async () => Promise.reject(new Error("Your login expired. Run xr login.")) } as unknown as CloudApi;
     const { message } = await run(cloudStream(new CloudDriver(api, undefined)), [user("Hi")]);
