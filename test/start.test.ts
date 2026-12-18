@@ -77,6 +77,21 @@ describe("the / list signed in", () => {
     expect(shown[2].description).toBe("Pick one of your Pilot chats");
     expect(shown[3].description).toBe("a prompt template");
   });
+
+  it("lists the workspace's own skills after the commands, never over one", async () => {
+    const { cloudCommandPalette } = await import("../src/cli/start.js");
+    const commands = [{ name: "new", description: "Start a new session" }];
+    const proto: any = { createBaseAutocompleteProvider: () => ({ commands }) };
+    cloudCommandPalette(proto, [
+      { name: "grilling", description: "Grill the user about a plan" },
+      { name: "new", description: "a skill named like a command" },
+    ]);
+    const { commands: shown } = proto.createBaseAutocompleteProvider();
+    expect(shown).toEqual([
+      { name: "new", description: "Start a fresh chat" },
+      { name: "grilling", description: "Grill the user about a plan" },
+    ]);
+  });
 });
 
 describe("/login", () => {

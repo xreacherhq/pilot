@@ -428,6 +428,19 @@ describe("protocol", () => {
     await expect(new CloudApi("https://x.test", "xrk_1", f).wakeups()).rejects.toMatchObject({ status: 401 });
   });
 
+  it("reads the workspace's skills, and nothing from a server without them (404)", async () => {
+    const seen: string[] = [];
+    const list = { skills: [{ name: "grilling", description: "Grill the user" }] };
+    const f = (async (url: string) => {
+      seen.push(url);
+      return new Response(JSON.stringify(list), { status: 200 });
+    }) as any;
+    expect(await new CloudApi("https://x.test", "xrk_1", f).skills()).toEqual(list);
+    expect(seen).toEqual(["https://x.test/api/pilot/cli/skills"]);
+    const old = (async () => new Response("Not found", { status: 404 })) as any;
+    expect(await new CloudApi("https://x.test", "xrk_1", old).skills()).toBeNull();
+  });
+
   it("reads the wake-ups, and nothing from a server without them (404)", async () => {
     const seen: string[] = [];
     const list = { items: [], next: null, count: 0 };

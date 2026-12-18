@@ -70,6 +70,9 @@ export type WakeupList = {
   off?: string | null;
 };
 
+/** GET /api/pilot/cli/skills: the workspace's own skills; "/name" in a message runs one. */
+export type SkillList = { skills: { name: string; description: string }[] };
+
 /** The lines of an NDJSON body, parsed. Blank and broken lines are skipped. */
 export async function* readNdjson(body: ReadableStream<Uint8Array>): AsyncGenerator<CloudEvent> {
   const decoder = new TextDecoder();
@@ -128,6 +131,12 @@ export class CloudApi {
 
   async threads(): Promise<ThreadList> {
     return (await this.call("/api/pilot/cli/threads", { method: "GET" })).json() as Promise<ThreadList>;
+  }
+
+  /** null from a server that doesn't have it yet (404). */
+  async skills(): Promise<SkillList | null> {
+    const res = await this.call("/api/pilot/cli/skills", { method: "GET" }, 404);
+    return res.status === 404 ? null : (res.json() as Promise<SkillList>);
   }
 
   /** null from a server that doesn't have it yet (404). */

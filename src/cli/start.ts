@@ -7,6 +7,7 @@ import { getAgentDir, InteractiveMode, main } from "@earendil-works/pi-coding-ag
 import { Fence } from "../bridge/fence.js";
 import { bridgeExtension } from "../bridge/tools.js";
 import { defaultHost, readAuth, type Auth } from "./auth.js";
+import { CloudApi } from "../core/protocol.js";
 import { cloudExtension } from "./cloud.js";
 import { localExtension, xreacherSignIn } from "./local.js";
 
@@ -141,8 +142,14 @@ const CLOUD_WORDS: Record<string, string> = {
   quit: "Quit xr",
 };
 
-/** The "/" list signed in: Pi's own commands mostly manage local coding sessions, which xr doesn't keep. */
-export function cloudCommandPalette(proto: any = InteractiveMode.prototype): void {
+/**
+ * The "/" list signed in: Pi's own commands mostly manage local coding sessions, which xr doesn't keep.
+ * The workspace's own skills join it: "/grilling" is sent as a message, and Pilot runs the skill.
+ */
+export function cloudCommandPalette(
+  proto: any = InteractiveMode.prototype,
+  skills: { name: string; description: string }[] = [],
+): void {
   if (proto.createBaseAutocompleteProvider?.xreacher) return;
   const build = proto.createBaseAutocompleteProvider;
   proto.createBaseAutocompleteProvider = Object.assign(
@@ -153,7 +160,9 @@ export function cloudCommandPalette(proto: any = InteractiveMode.prototype): voi
         const name = (c: any) => (typeof c?.name === "string" ? c.name : typeof c?.value === "string" ? c.value : "");
         const keep = list.filter((c: any) => !CLOUD_HIDDEN.has(name(c)));
         for (const c of keep) if (CLOUD_WORDS[name(c)]) c.description = CLOUD_WORDS[name(c)];
-        list.splice(0, list.length, ...keep);
+        const taken = new Set(keep.map(name));
+        const own = skills.filter((s) => !taken.has(s.name)).map((s) => ({ name: s.name, description: s.description }));
+        list.splice(0, list.length, ...keep, ...own);
       }
       return provider;
     },
@@ -238,7 +247,15 @@ export async function start(args: string[], auth: Auth | null): Promise<void> {
   const cwd = process.cwd();
   const bridge = bridgeExtension(new Fence(cwd), undefined, auth);
   if (auth) {
-    cloudCommandPalette();
+    // Read once at start, briefly, for the "/" list (none in -p): without it the list just has no skills.
+    const typed = !args.some((a) => a === "-p" || a === "--print");
+    const own = typed
+      ? await Promise.race([
+          new CloudApi(auth.host, auth.token).skills().catch(() => null),
+          new Promise<null>((done) => setTimeout(() => done(null), 2000).unref()),
+        ])
+      : null;
+    cloudCommandPalette(undefined, own?.skills ?? []);
     cloudSettings(undefined, () => auth, () => auth.host);
     const { resume, rest } = resumeFlag(args);
     await main(["--provider", "xreacher", "--model", "pilot", "--no-session", "--tools", CLOUD_TOOLS, ...rest], {
