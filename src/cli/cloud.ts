@@ -318,6 +318,26 @@ export function footerText(where: string, w: WakeupList | null, now = new Date()
   return room > 0 ? cut(where, room) + tail : cut(where + tail, width);
 }
 
+/**
+ * Which of a chat's notes to show now: none the first time a chat is seen (they are from before), then the new ones.
+ * A job's report and a list that is in land in the chat while xr sits open; before, they showed nothing until the next message.
+ */
+export function newNotes(
+  memo: { chat?: string; seen: Set<string> },
+  chat: string | undefined,
+  notes: { id: string; text: string }[] = [],
+): { id: string; text: string }[] {
+  if (!chat) return [];
+  const first = memo.chat !== chat;
+  if (first) {
+    memo.chat = chat;
+    memo.seen = new Set();
+  }
+  const fresh = notes.filter((n) => !memo.seen.has(n.id));
+  for (const n of fresh) memo.seen.add(n.id);
+  return first ? [] : fresh;
+}
+
 /** What /wakeups prints. */
 export function wakeupsText(w: WakeupList | null, now = new Date()): string {
   if (!w) return "This Xreacher doesn't list wake-ups yet.";
@@ -396,22 +416,27 @@ export function cloudExtension(
   auth: Auth,
   cwd: string,
   api = new CloudApi(auth.host, auth.token),
-  opts: { resume?: "last" | "pick" } = {},
+  opts: { resume?: "last" | "pick"; driver?: CloudDriver } = {},
 ): ExtensionFactory {
-  const driver = new CloudDriver(api, { cwd, os: process.platform, tools: OFFERED });
+  const driver = opts.driver ?? new CloudDriver(api, { cwd, os: process.platform, tools: OFFERED });
   cloudResumeList(api, driver);
   // What will bring Pilot back, for the footer: one request at a time; an error keeps what shows, an older server (404) shows nothing,
   // a dead key (revoked or expired: 401) shows nothing and stops asking.
   let wakeups: WakeupList | null = null;
   let redraw = () => {};
+  /** Pilot's messages to this chat on its own, shown as they come (newNotes). */
+  const noted = { seen: new Set<string>() } as { chat?: string; seen: Set<string> };
+  let say = (_text: string) => {};
   let busy = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   const refresh = async () => {
     if (busy) return;
     busy = true;
     try {
-      wakeups = await api.wakeups();
+      const chat = driver.conversationId;
+      wakeups = await api.wakeups(chat);
       redraw();
+      for (const n of newNotes(noted, chat, wakeups?.notes)) say(n.text);
     } catch (e) {
       if ((e as { status?: number } | undefined)?.status === 401) {
         wakeups = null;
@@ -424,6 +449,8 @@ export function cloudExtension(
     }
   };
   return (pi: ExtensionAPI) => {
+    // In the chat, labelled [Pilot]; only shown here, never sent to the cloud as the user's words.
+    say = (text) => pi.sendMessage({ customType: "Pilot", content: text, display: true });
     pi.registerProvider("xreacher", {
       name: "Xreacher",
       baseUrl: auth.host,

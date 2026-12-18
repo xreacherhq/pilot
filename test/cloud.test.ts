@@ -1,7 +1,7 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { clock, CloudDriver, cloudExtension, cloudStream, footerText, wakeupsText } from "../src/cli/cloud.js";
+import { clock, CloudDriver, cloudExtension, cloudStream, footerText, newNotes, wakeupsText } from "../src/cli/cloud.js";
 import { CloudApi, readNdjson, type CloudEvent, type TurnRequest, type WakeupList } from "../src/core/protocol.js";
 
 /** A fake cloud: each turn POST gets the next script; a script may pause on a bridge call until its result is posted. */
@@ -257,17 +257,19 @@ describe("wake-ups in the footer", () => {
   const flush = () => new Promise((r) => setImmediate(r));
 
   /** A cloud session's extension with a fake Pi and a fake terminal. */
-  function session(wakeups: () => Promise<WakeupList | null>) {
+  function session(wakeups: () => Promise<WakeupList | null>, driver?: any) {
     const handlers = new Map<string, (e: any, ctx: any) => Promise<unknown>>();
     const commands = new Map<string, any>();
     const api = { wakeups: vi.fn(wakeups) } as unknown as CloudApi & { wakeups: ReturnType<typeof vi.fn> };
+    const said: any[] = [];
     const pi = {
       registerProvider() {},
       registerTool() {},
       registerCommand: (name: string, c: any) => commands.set(name, c),
       on: (event: string, h: any) => handlers.set(event, h),
+      sendMessage: (m: any) => said.push(m),
     };
-    cloudExtension({ host: "https://x.test", token: "xrk_1", email: "you@example.com" } as any, "/p", api)(pi as any);
+    cloudExtension({ host: "https://x.test", token: "xrk_1", email: "you@example.com" } as any, "/p", api, { driver })(pi as any);
     let footer: any;
     const notes: string[] = [];
     const state = { idle: true, redraws: 0 };
@@ -281,6 +283,7 @@ describe("wake-ups in the footer", () => {
       api,
       state,
       notes,
+      said,
       ctx,
       fire: (event: string, e: any = {}) => handlers.get(event)!(e, ctx),
       footer: () => footer.render(200).join("").trim(),
@@ -395,6 +398,44 @@ describe("wake-ups in the footer", () => {
     expect(s.api.wakeups).toHaveBeenCalledTimes(2);
   });
 
+  it("shows what Pilot wrote into this chat on its own while xr is open, once, never what was there before", async () => {
+    // The owner's terminal chat (12-18): Pilot watched 15 scrapes and said it would carry on when they filled.
+    // Its report would land in the chat and on Telegram; the terminal showed nothing until he wrote again.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(now);
+    const old = { id: "n0", text: "An older note" };
+    const report = { id: "n1", text: "**Add the owners**\n\nAdded 212 people to the campaign." };
+    let notes = [old];
+    const driver = { conversationId: "chat-1" };
+    const s = session(async () => ({ ...two, notes }), driver);
+    await s.fire("session_start", { reason: "startup" });
+    await flush();
+    expect(s.api.wakeups).toHaveBeenLastCalledWith("chat-1");
+    expect(s.said).toEqual([]); // from before: not shown again
+
+    notes = [old, report];
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.said).toEqual([{ customType: "Pilot", content: report.text, display: true }]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.said).toHaveLength(1); // once
+
+    // Another chat (/chats): its notes are from before, until a new one comes.
+    driver.conversationId = "chat-2";
+    await s.fire("agent_end");
+    await flush();
+    expect(s.said).toHaveLength(1);
+    await s.fire("session_shutdown");
+  });
+
+  it("asks for no notes before the chat has an id, and the older API call still works", async () => {
+    const s = session(async () => two, {});
+    await s.fire("session_start", { reason: "startup" });
+    await flush();
+    expect(s.api.wakeups).toHaveBeenLastCalledWith(undefined);
+    expect(newNotes({ seen: new Set() }, undefined, [{ id: "a", text: "x" }])).toEqual([]);
+    await s.fire("session_shutdown");
+  });
+
   it("prints the list for /wakeups", async () => {
     const s = session(async () => two);
     await s.command("wakeups");
@@ -450,6 +491,8 @@ describe("protocol", () => {
     }) as any;
     expect(await new CloudApi("https://x.test", "xrk_1", f).wakeups()).toEqual(list);
     expect(seen).toEqual(["https://x.test/api/pilot/cli/wakeups"]);
+    await new CloudApi("https://x.test", "xrk_1", f).wakeups("6b23 57");
+    expect(seen.at(-1)).toBe("https://x.test/api/pilot/cli/wakeups?chat=6b23%2057");
     const old = (async () => new Response("Not found", { status: 404 })) as any;
     expect(await new CloudApi("https://x.test", "xrk_1", old).wakeups()).toBeNull();
   });

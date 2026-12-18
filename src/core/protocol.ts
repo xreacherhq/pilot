@@ -68,6 +68,8 @@ export type WakeupList = {
   count: number;
   /** Why the check-in and schedules don't run now ("paused", "off", "pro", "over_cap"); then no `next` is given. Null when they run. */
   off?: string | null;
+  /** Asked with a chat: the newest messages Pilot wrote into it on its own (a job's report, a list that is in). */
+  notes?: { id: string; text: string }[];
 };
 
 /** GET /api/pilot/cli/skills: the workspace's own skills; "/name" in a message runs one. */
@@ -140,8 +142,9 @@ export class CloudApi {
   }
 
   /** null from a server that doesn't have it yet (404). */
-  async wakeups(): Promise<WakeupList | null> {
-    const res = await this.call("/api/pilot/cli/wakeups", { method: "GET" }, 404);
+  async wakeups(chat?: string): Promise<WakeupList | null> {
+    const query = chat ? `?chat=${encodeURIComponent(chat)}` : "";
+    const res = await this.call(`/api/pilot/cli/wakeups${query}`, { method: "GET" }, 404);
     return res.status === 404 ? null : (res.json() as Promise<WakeupList>);
   }
 }
