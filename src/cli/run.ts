@@ -34,6 +34,11 @@ if (cmd === "version") {
   console.log(args[0] === "version" ? versionText(pkg.version, thisBuild()) : pkg.version);
 } else if (cmd === "help") {
   console.log(HELP);
+} else if (cmd === "mcp") {
+  await (await import("./mcp.js")).serveMcp();
+} else if (cmd === "connect") {
+  const lines = (await import("./mcp.js")).connect();
+  console.log(`${lines.join("\n")}\n\nIn any of them, ask for leads, outreach or a campaign plan: Pilot's tools and skills are there, on your own plan.`);
 } else if (cmd === "update") {
   process.exit(update());
 } else if (cmd === "continue" || cmd === "resume") {

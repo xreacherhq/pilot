@@ -12,6 +12,8 @@ export const HELP = `Xreacher Pilot: an agent for outbound, in your terminal. xr
   xr                    start (logged in: your Xreacher Pilot; logged out: your own model key)
   xr continue           back into your latest Pilot chat (also --continue, -c)
   xr resume             pick an older Pilot chat to continue (also --resume, -r)
+  xr connect            add Pilot's tools to Claude Code, Codex and Claude Desktop (runs on your plan)
+  xr mcp                Pilot's tools as an MCP server (what xr connect adds)
   xr login              sign in with your Xreacher account (free)
   xr logout             forget the login on this computer
   xr whoami             who is signed in, and which model answers
@@ -28,7 +30,7 @@ Not affiliated with Anthropic.`;
 
 const FLAGS: Record<string, string> = { "--help": "help", "-h": "help", "--version": "version", "-v": "version" };
 /** Commands only as the one word after xr: `xr continue with the Berlin list` is a message for Pilot. */
-const ALONE = ["help", "version", "update", "upgrade", "continue", "resume"];
+const ALONE = ["help", "version", "update", "upgrade", "continue", "resume", "connect", "mcp"];
 const COMMANDS = [...ALONE, "login", "logout", "whoami", "config"];
 
 /** The command the arguments ask for, or undefined: start Pilot (anything else is Pi's, or a message). */

@@ -18,7 +18,7 @@ export const xreacherSignIn: { start?: () => void } = {};
 export const NEEDS_ACCOUNT = "This needs a free Xreacher account: run `xr login` in your terminal (free, no card), then start xr again.";
 
 /** The account tools, as the logged-out model sees them. */
-const ACCOUNT_TOOLS = [
+export const ACCOUNT_TOOLS = [
   ["find_leads", "Find leads (people or companies) on X, LinkedIn or Telegram from Xreacher's lead database."],
   ["enrich_leads", "Find emails, LinkedIn or X profiles for a list of leads."],
   ["send_messages", "Send DMs, connection requests or emails to leads from the user's accounts."],
@@ -54,15 +54,9 @@ export async function webFetch(url: string, fetchImpl: typeof fetch = fetch): Pr
   return res.ok ? text : `HTTP ${res.status}\n${text}`;
 }
 
-/** OpenAI's GPT models, on any provider (the owner's rule: never GPT). */
-export const isGpt = (model: { provider: string; id: string } | undefined): boolean =>
-  !!model && (/^(openai|azure|openai-codex)$/.test(model.provider) || /(^|\/)(chat)?gpt|(^|\/)o\d(-|$)/i.test(model.id));
-
 /** "claude-sonnet-4-5 (anthropic)", or "" while Pi has no usable model. */
 const modelLabel = (model: { provider: string; id: string } | undefined): string =>
   model?.id && model.id !== "unknown" ? `${model.id} (${model.provider})` : "";
-
-const NO_GPT = "Xreacher Pilot doesn't run on GPT models. Pick another with /model (for example Claude, or any OpenRouter model that isn't GPT).";
 
 /** Pi's footer has nothing to say without a model (0.0%/0, unknown): the folder and the mode instead. */
 function footer(ctx: ExtensionContext, model: string): void {
@@ -102,7 +96,6 @@ export function localExtension(): ExtensionFactory {
       // The welcome under the sky says local mode, the model and how to get leads (just its top line while the choice is open).
       splash = mountSplash(ctx, { mode: "local", version: VERSION, model: modelLabel(ctx.model), folder: folderLabel(ctx.cwd), choosing: ask }, { animate: e.reason === "startup" });
       if (ctx.mode === "tui") footer(ctx, modelLabel(ctx.model));
-      if (isGpt(ctx.model)) ctx.ui.notify(NO_GPT, "warning");
       xreacherSignIn.start = () => {
         signIn = true;
         ctx.shutdown();
@@ -149,12 +142,6 @@ export function localExtension(): ExtensionFactory {
     pi.on("model_select", async (e, ctx) => {
       splash?.update({ model: modelLabel(e.model) });
       if (ctx.mode === "tui") footer(ctx, modelLabel(e.model));
-      if (isGpt(e.model)) ctx.ui.notify(NO_GPT, "warning");
-    });
-    pi.on("input", async (_e, ctx) => {
-      if (!isGpt(ctx.model)) return { action: "continue" };
-      ctx.ui.notify(NO_GPT, "error");
-      return { action: "handled" };
     });
   };
 }

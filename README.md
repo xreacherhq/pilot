@@ -72,6 +72,8 @@ Pilot: Found 214 people. 187 fit (B2B SaaS, Series A, growth or marketing lead);
 xr                     start Pilot in this folder
 xr continue            back into your latest chat (also --continue, -c)
 xr resume              pick an older chat (also --resume, -r)
+xr connect             add Pilot's tools to Claude Code, Codex and Claude Desktop
+xr mcp                 Pilot's tools as an MCP server (what xr connect adds)
 xr login               sign in with your Xreacher account (free)
 xr logout              forget the login on this computer
 xr whoami              who is signed in, and which model answers
@@ -89,7 +91,13 @@ xr help                this list (also --help, -h)
 
 If no model is set up yet, `xr` asks how you want to start: sign in with Xreacher (free) or use your own model key. `XREACHER_NO_ANIM=1` starts without the animation.
 
-No account? Just run `xr`: it works locally with your own model key. Pick a model with `/model` and set the key the way Pi does (`ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY` in the environment, or `/login` for a provider). GPT models are not supported. Local mode has general tools: files and shell in the folder you start it in, and web pages; lead search, enrichment and sending say "needs a free account: xr login".
+No account? Just run `xr`: it works locally with your own model key. Pick a model with `/model` and set the key the way Pi does (`ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY` in the environment, or `/login` for a provider). Local mode has general tools: files and shell in the folder you start it in, and web pages; lead search, enrichment and sending say "needs a free account: xr login".
+
+## On your Claude or ChatGPT plan
+
+Already pay for Claude or ChatGPT? Run `xr connect` once. It adds Pilot's tools and skills to Claude Code, Codex and Claude Desktop (whichever you have), so Pilot works inside them on your plan, with no API key and no per-token bill. Then just ask, in any of them: "plan an outbound campaign for my product", "what are safe LinkedIn limits", "write a 3-step cold email sequence".
+
+`xr mcp` is the server it adds, if you'd rather set it up by hand (`claude mcp add --scope user xreacher -- xr mcp`).
 
 ## What is open, what is cloud
 
