@@ -1,6 +1,10 @@
 # Xreacher Pilot
 
-**Open-source Claude Code for outbound and lead gen.** You say what you want, in your terminal:
+**Open-source AI SDR agent: Claude Code for outbound and lead gen.** Describe who you sell to; Pilot finds the B2B leads, checks each one fits your ICP, writes the copy and runs cold outreach on X (Twitter), LinkedIn, email and Telegram. Open-source CLI, one-line install, free account or your own model key.
+
+If Pilot saves you time, a ⭐ helps others find it.
+
+You say what you want, in your terminal:
 
 > find 500 SaaS founders who post about hiring and DM them on X
 

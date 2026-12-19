@@ -1,7 +1,7 @@
 {
   "name": "xreacher",
   "version": "0.1.0",
-  "description": "Open-source Claude Code for outbound and lead gen, in your terminal. Built on Pi. Not affiliated with Anthropic.",
+  "description": "Open-source AI SDR agent for B2B lead generation and cold outreach on X, LinkedIn, email and Telegram. Claude Code for outbound, in your terminal. Not affiliated with Anthropic.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/core/index.js",
@@ -60,9 +60,18 @@
     "url": "git+https://github.com/xreacherhq/pilot.git"
   },
   "keywords": [
+    "ai-sdr",
+    "ai-agent",
     "agent",
     "outbound",
     "lead-generation",
+    "cold-outreach",
+    "cold-email",
+    "sales-automation",
+    "prospecting",
+    "b2b",
+    "linkedin",
+    "twitter",
     "cli",
     "pi"
   ],
