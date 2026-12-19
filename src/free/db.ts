@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
@@ -58,13 +58,17 @@ function sqlite(): typeof import("node:sqlite") {
 
 export function openDb(file = join(configDir(), "pilot.db")): DatabaseSync {
   if (db) return db;
-  if (file !== ":memory:") mkdirSync(configDir(), { recursive: true, mode: 0o700 });
+  if (file !== ":memory:") {
+    mkdirSync(configDir(), { recursive: true, mode: 0o700 });
+    // Created owner-only first: SQLite gives its -wal and -shm files the database's mode.
+    if (!existsSync(file)) closeSync(openSync(file, "a", 0o600));
+  }
   db = new (sqlite().DatabaseSync)(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
   db.exec(SCHEMA);
   if (file !== ":memory:") {
     try {
-      chmodSync(file, 0o600); // mailbox passwords and keys live here
+      for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) chmodSync(f, 0o600); // mailbox passwords and keys live here
     } catch {
       // Windows
     }
