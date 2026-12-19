@@ -241,10 +241,14 @@ export async function readInbox(m: Mailbox, since: Date, from: Set<string>, f: t
     try {
       const uids = (await client.search({ since }, { uid: true })) || [];
       if (uids.length) {
+        const hits: { uid: number; addr: string }[] = [];
+        // no other IMAP command may run inside a fetch loop (imapflow deadlocks), so collect first
         for await (const msg of client.fetch(uids.slice(-300), { envelope: true, uid: true }, { uid: true })) {
           const addr = msg.envelope?.from?.[0]?.address ?? "";
-          if (!wanted(addr)) continue;
-          const full = await client.fetchOne(String(msg.uid), { source: true }, { uid: true });
+          if (wanted(addr)) hits.push({ uid: msg.uid, addr });
+        }
+        for (const { uid, addr } of hits) {
+          const full = await client.fetchOne(String(uid), { source: true }, { uid: true });
           if (!full || !full.source) continue;
           const parsed = await simpleParser(full.source);
           const auto = !!parsed.headers.get("auto-submitted") && String(parsed.headers.get("auto-submitted")) !== "no" || /automatic reply|auto.?reply|out of (the )?office/i.test(parsed.subject ?? "");
@@ -252,7 +256,7 @@ export async function readInbox(m: Mailbox, since: Date, from: Set<string>, f: t
             from: addr.toLowerCase(),
             subject: parsed.subject ?? "",
             text: parsed.text ?? "",
-            message_id: parsed.messageId ?? `${m.address}:${msg.uid}`,
+            message_id: parsed.messageId ?? `${m.address}:${uid}`,
             date: parsed.date ?? new Date(),
             auto,
           });
