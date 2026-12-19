@@ -10,6 +10,7 @@ import { defaultHost, readAuth, type Auth } from "./auth.js";
 import { CloudApi } from "../core/protocol.js";
 import { cloudExtension } from "./cloud.js";
 import { localExtension, xreacherSignIn } from "./local.js";
+import { ollamaExtension } from "./ollama.js";
 
 /** The tools Pi runs logged in: what the cloud may ask for, plus Pilot's dialogs. */
 const CLOUD_TOOLS = "ls,read,write,edit,bash,aliasmode,local_browser,upload,xreacher_ask,xreacher_confirm";
@@ -269,6 +270,7 @@ export async function start(args: string[], auth: Auth | null): Promise<void> {
       extensionFactories: [
         { name: "xreacher-bridge", factory: bridge },
         { name: "xreacher-local", factory: localExtension() },
+        { name: "xreacher-ollama", factory: ollamaExtension() },
       ],
     });
   }

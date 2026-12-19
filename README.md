@@ -1,5 +1,10 @@
 # Xreacher Pilot
 
+[![GitHub stars](https://img.shields.io/github/stars/xreacherhq/pilot?style=flat&logo=github)](https://github.com/xreacherhq/pilot/stargazers)
+[![npm](https://img.shields.io/npm/v/xreacher?logo=npm)](https://www.npmjs.com/package/xreacher)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%E2%89%A522.19-339933?logo=node.js)](https://nodejs.org)
+
 **Open-source AI SDR agent: Claude Code for outbound and lead gen.** Describe who you sell to; Pilot finds the B2B leads, checks each one fits your ICP, writes the copy and runs cold outreach on X (Twitter), LinkedIn, email and Telegram. Open-source CLI, one-line install, free account or your own model key.
 
 If Pilot saves you time, a ⭐ helps others find it.
@@ -36,6 +41,30 @@ npx xreacher                   # try it once, no install
 
 <!-- Screenshot: xr building a campaign in the terminal -->
 ![xr in the terminal](assets/screenshot-terminal.png)
+
+## How it works
+
+1. **Tell it who you sell to.** One sentence, or point it at your website and it works out your ICP.
+2. **It finds the people.** Lead search on X, LinkedIn and Telegram (1.9B+ leads), your own CSV, or the web.
+3. **It checks each one fits**, and says why, before anything is sent.
+4. **It writes the copy and builds the campaign:** DMs, connection requests, emails, follow-ups, with platform-safe limits.
+5. **It runs it and checks back on its own:** replies, results, what to change.
+
+Example turn (shortened):
+
+```
+> find 200 heads of growth at Series A SaaS in Europe and email them about our onboarding tool
+
+Pilot: Found 214 people. 187 fit (B2B SaaS, Series A, growth or marketing lead);
+       27 left out (agencies, no product). 161 have a checked email.
+       Draft below, 3 short follow-ups. Send from you@yourco.com, 40/day? [yes/no]
+```
+
+## Local models and scripts
+
+- **Ollama:** if Ollama runs on your computer, its models are in `/model` (provider `ollama`), nothing to set up. Another machine: `OLLAMA_HOST=10.0.0.5:11434 xr`.
+- **Any OpenAI-compatible server** (LM Studio, vLLM, llama.cpp): add it to `~/.xreacher/agent/models.json` the way [Pi does](https://github.com/earendil-works/pi).
+- **No terminal UI:** `xr -p "find 50 founders in Berlin"` prints the answer and exits; add `--mode json` for one JSON event per line, for scripts and CI.
 
 ## Commands
 
@@ -113,6 +142,10 @@ npm run secrets   # gitleaks if installed, else a pattern check
 ```
 
 `xr config host https://dev.example.com` (or `XREACHER_HOST=...` for one run) points the CLI at another Xreacher server. `sh scripts/awk-check.sh` draws the installer's animation under every awk it finds (they must match). See `CONTRIBUTING.md`; security reports: `SECURITY.md`.
+
+## Star history
+
+[![Star history](https://api.star-history.com/svg?repos=xreacherhq/pilot&type=Date)](https://star-history.com/#xreacherhq/pilot&Date)
 
 ## License
 
