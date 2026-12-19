@@ -36,6 +36,12 @@ if (cmd === "version") {
   console.log(HELP);
 } else if (cmd === "mcp") {
   await (await import("./mcp.js")).serveMcp();
+} else if (cmd === "worker") {
+  const { startSender, outboxStatus } = await import("../free/outbox.js");
+  const s = outboxStatus();
+  console.log(`Sending queued emails and reading replies (${s.mailboxes.length} mailbox${s.mailboxes.length === 1 ? "" : "es"}, ${s.counts.queued ?? 0} queued). Leave this running; ctrl+c stops it.`);
+  startSender((line) => console.log(`${new Date().toLocaleTimeString()}  ${line}`));
+  setInterval(() => {}, 1 << 30);
 } else if (cmd === "connect") {
   const lines = (await import("./mcp.js")).connect();
   console.log(`${lines.join("\n")}\n\nIn any of them, ask for leads, outreach or a campaign plan: Pilot's tools and skills are there, on your own plan.`);

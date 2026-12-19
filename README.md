@@ -91,7 +91,7 @@ xr help                this list (also --help, -h)
 
 If no model is set up yet, `xr` asks how you want to start: sign in with Xreacher (free) or use your own model key. `XREACHER_NO_ANIM=1` starts without the animation.
 
-No account? Just run `xr`: it works locally with your own model key. Pick a model with `/model` and set the key the way Pi does (`ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY` in the environment, or `/login` for a provider). Local mode has general tools: files and shell in the folder you start it in, and web pages; lead search, enrichment and sending say "needs a free account: xr login".
+No account? Just run `xr`: it works locally with your own model (any key Pi supports, GPT included, or a Claude/ChatGPT plan through `xr connect`, below). Pick a model with `/model` and set the key the way Pi does (`ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY` in the environment, or `/login` for a provider). Local mode has files and shell in the folder you start it in, and the free outbound toolkit below.
 
 ## On your Claude or ChatGPT plan
 
@@ -99,13 +99,29 @@ Already pay for Claude or ChatGPT? Run `xr connect` once. It adds Pilot's tools 
 
 `xr mcp` is the server it adds, if you'd rather set it up by hand (`claude mcp add --scope user xreacher -- xr mcp`).
 
+## The free outbound toolkit (no account)
+
+Everything runs on your computer; your leads, mailboxes and keys stay in `~/.xreacher/pilot.db`.
+
+- **Find companies**: web search, Y Combinator's directory, companies hiring a role right now (public Greenhouse, Lever and Ashby boards), local businesses from OpenStreetMap.
+- **Research them**: their own site's team, about and contact pages, plus buying signals with no model calls: ads running (Meta pixel, Google Ads tag), no online booking, open roles, tech used, a contact form, a stale site.
+- **Find who decides**: LinkedIn and X profiles by web search, likely work emails from the company's address pattern, checked before anything is sent (free account, or your Reoon/ZeroBounce key).
+- **Send from your own mailbox**: Gmail / Google Workspace / most hosts (app password) or Microsoft 365 (your Azure app). A personal sequence per person, a pre-send check on every email (unfilled placeholders, "Hi name", too many links, spam phrases, unverified addresses), each mailbox's daily cap, the lead's working hours, follow-ups in the same thread, stopped by a reply, bounce or opt-out.
+- **Replies and meetings**: replies read and answered in the chat; free times and booking on iClosed, Cal.com or Calendly, or from your calendar's ICS address.
+- **More**: people talking about the problem on Hacker News, Reddit and the web; contact forms filled in your AliasMode browser; post drafts; CSV export.
+
+Sending runs while `xr` (or Claude Code / Claude Desktop after `xr connect`) is open; `xr worker` keeps it going on its own.
+
+A free Xreacher account (`xr login`, no card) adds 500 leads a month from Xreacher's databases (1.9B+ people on X, LinkedIn and Telegram), 500 email checks a month, and searches through Xreacher. DMs on X, LinkedIn and Telegram, managed accounts and proxies, and Pilot running 24/7 in the cloud are the paid plan.
+
 ## What is open, what is cloud
 
 Open, in this repo (MIT):
 - the CLI and its link to the cloud (`docs/protocol.md`)
 - the agent core in `src/core/`, the code the Xreacher cloud imports from this package to run Pilot (`docs/core.md`; xreacher.com has run on this import since 2026-12-07): Pi set up for a server, the run of one turn (step cap, stop between steps, the next model when one fails, picking up after a restart), the ask-or-run gate, the repeat guard, and a user's own model reached only through a proxy. The engine underneath is [Pi](https://github.com/earendil-works/pi), also MIT.
 - the local bridge and its fence
-- generic skills in `skills/` (17): platform limits, email sender rules and deliverability gates, warm-up, copywriting, follow-ups, lead sourcing, reply handling, campaign diagnosis, cold calling and Instagram DM facts, AliasMode basics and troubleshooting, benchmarks with sources
+- the free outbound toolkit in `src/free/`: lead finding (web search, Y Combinator's directory, companies hiring a role, local businesses from OpenStreetMap), company research and buying signals, decision makers, email guessing and checking, sending sequences from your own mailboxes with a pre-send check, replies, booking, mentions, contact forms
+- generic skills in `skills/` (21): platform limits, email sender rules and deliverability gates, cold-email law, warm-up, copywriting, follow-ups, lead sourcing, the free toolkit, reply handling, contact forms, social posts, campaign diagnosis, cold calling and Instagram DM facts, AliasMode basics and troubleshooting, benchmarks with sources
 - `sandboxd/`: a code sandbox server you can host yourself (one gVisor container per workspace). The Xreacher cloud runs its sandboxes on hosted VMs today, not on this server.
 
 Cloud (closed, in Xreacher):

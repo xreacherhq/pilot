@@ -5,7 +5,9 @@ import { PassThrough } from "node:stream";
 
 import { describe, expect, it } from "vitest";
 
-import { addToDesktop, connect, handle, readSkill, serveMcp, skillList } from "../src/cli/mcp.js";
+process.env.XREACHER_DIR = mkdtempSync(join(tmpdir(), "xr-mcp-"));
+process.env.XR_NO_SENDER = "1";
+const { addToDesktop, connect, handle, readSkill, serveMcp, skillList } = await import("../src/cli/mcp.js");
 
 describe("xr mcp", () => {
   it("answers initialize with the client's version and our instructions", async () => {
@@ -22,8 +24,9 @@ describe("xr mcp", () => {
 
   it("lists the tools and runs them; a failing tool is an error result", async () => {
     const list: any = await handle({ jsonrpc: "2.0", id: 3, method: "tools/list" });
-    expect(list.result.tools.map((t: any) => t.name)).toEqual(["web_fetch", "read_skill", "find_leads", "enrich_leads", "send_messages"]);
-    const leads: any = await handle({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "find_leads", arguments: {} } });
+    const names = list.result.tools.map((t: any) => t.name);
+    for (const n of ["setup_status", "find_companies", "research_company", "queue_emails", "book_call", "xreacher_lead_database"]) expect(names).toContain(n);
+    const leads: any = await handle({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "xreacher_lead_database", arguments: {} } });
     expect(leads.result.content[0].text).toContain("free Xreacher account");
     const bad: any = await handle({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "web_fetch", arguments: { url: "file:///etc/passwd" } } });
     expect(bad.result.isError).toBe(true);
@@ -41,7 +44,7 @@ describe("xr mcp", () => {
   it("serves newline-delimited JSON-RPC over stdio", async () => {
     const input = new PassThrough();
     const output = new PassThrough();
-    const done = serveMcp(input, output);
+    const done = serveMcp(input, output, false);
     let out = "";
     output.on("data", (d) => (out += d));
     input.write('{"jsonrpc":"2.0","id":1,"method":"ping"}\nnot json\n');

@@ -52,15 +52,15 @@ describe("AliasMode", () => {
 });
 
 describe("logged out", () => {
-  it("answers lead, enrichment and sending tools with the way to an account", async () => {
-    const { localExtension, NEEDS_ACCOUNT } = await import("../src/cli/local.js");
+  it("has the free toolkit, and the lead databases say how to get an account", async () => {
+    process.env.XR_NO_SENDER = "1";
+    const { localExtension } = await import("../src/cli/local.js");
+    const { NEEDS_ACCOUNT } = await import("../src/free/account.js");
     const tools = new Map<string, any>();
     localExtension()({ registerTool: (t: any) => tools.set(t.name, t), on: () => {} } as any);
-    expect([...tools.keys()]).toEqual(["web_fetch", "find_leads", "enrich_leads", "send_messages"]);
-    for (const name of ["find_leads", "enrich_leads", "send_messages"]) {
-      const out = await tools.get(name).execute("c1", {});
-      expect(out.content[0].text).toBe(NEEDS_ACCOUNT);
-    }
+    for (const name of ["web_fetch", "web_search", "find_companies", "queue_emails", "check_replies", "book_call", "browser"]) expect(tools.has(name), name).toBe(true);
+    const out = await tools.get("xreacher_lead_database").execute("c1", {});
+    expect(out.content[0].text).toBe(NEEDS_ACCOUNT);
     expect(NEEDS_ACCOUNT).toContain("xr login");
   });
 });

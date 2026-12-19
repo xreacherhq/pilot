@@ -1,0 +1,183 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { beforeEach, describe, expect, it } from "vitest";
+
+process.env.XREACHER_DIR = mkdtempSync(join(tmpdir(), "xr-free-"));
+process.env.XR_NO_SENDER = "1";
+
+const { resetDb, run, get } = await import("../src/free/db.js");
+const { preSendCheck, nextWindow, queueSequences, sendDue, recordIncoming, outboxStatus } = await import("../src/free/outbox.js");
+const { parseDdg } = await import("../src/free/web.js");
+const { parseLinkedInTitle, parseXTitle, emailShapes, learnShape, saveLeads, listLeads } = await import("../src/free/people.js");
+const { signalsIn, emailsIn, socialsIn } = await import("../src/free/site.js");
+const { parseIcs, providerOf } = await import("../src/free/booking.js");
+const { stripQuoted } = await import("../src/free/mail.js");
+const { FREE_TOOLS, readSkill } = await import("../src/free/tools.js");
+
+beforeEach(() => {
+  resetDb();
+});
+
+describe("pre-send check", () => {
+  const ok = { to: "jane@acme.com", subject: "Quick one", body: "Hi Jane, saw you're hiring two SDRs. Worth a chat?", email_status: "valid" };
+  it("passes a clean email", () => expect(preSendCheck(ok)).toEqual({ ok: true, problems: [] }));
+  it("catches placeholders, 'Hi name', links, spam, length and unverified addresses", () => {
+    const p = (o: any) => preSendCheck({ ...ok, ...o }).problems.join(" | ");
+    expect(p({ body: "Hi {{first_name}}, ..." })).toContain("placeholder");
+    expect(p({ body: "Hi [Company] team" })).toContain("placeholder");
+    expect(p({ body: "Hey name, quick one" })).toContain("never filled in");
+    expect(p({ body: "a https://a.com b https://b.com c https://c.com" })).toContain("3 links");
+    expect(p({ body: "word ".repeat(300) })).toContain("300 words");
+    expect(p({ body: "This is 100% free, act now" })).toContain("spam");
+    expect(p({ email_status: "guess" })).toContain("isn't verified");
+    expect(p({ email_status: "catch_all" })).toContain("catch-all");
+    expect(preSendCheck({ ...ok, email_status: "catch_all", allow_catch_all: true }).ok).toBe(true);
+    expect(p({ person_status: "opted_out" })).toContain("opted_out");
+    expect(p({ subject: "" })).toContain("no subject");
+    expect(preSendCheck({ ...ok, subject: "", step: 2 }).ok).toBe(true);
+  });
+});
+
+describe("working hours", () => {
+  it("keeps a time inside Mon-Fri 8-17 and moves the rest to the next window", () => {
+    const tue10Berlin = new Date("2026-12-22T09:00:00Z"); // 10:00 in Berlin
+    expect(nextWindow(tue10Berlin, "Europe/Berlin").toISOString()).toBe(tue10Berlin.toISOString());
+    const tue20Berlin = new Date("2026-12-22T19:30:00Z");
+    expect(nextWindow(tue20Berlin, "Europe/Berlin").toISOString()).toBe("2026-12-23T07:00:00.000Z");
+    const sat = new Date("2026-12-26T12:00:00Z");
+    expect(nextWindow(sat, "America/New_York").toISOString()).toBe("2026-12-28T13:00:00.000Z");
+  });
+});
+
+describe("search and parsing", () => {
+  it("reads DuckDuckGo results without ads", () => {
+    const html = `<div class="result results_links results_links_deep web-result"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Facme.com%2F&amp;rut=x">Acme &amp; Co</a><a class="result__snippet" href="#">Best <b>widgets</b></a></div>
+    <div class="result results_links results_links_deep result--ad"><a class="result__a" href="https://duckduckgo.com/y.js?ad=1">Ad</a></div>`;
+    expect(parseDdg(html)).toEqual([{ title: "Acme & Co", url: "https://acme.com/", snippet: "Best widgets" }]);
+  });
+  it("reads LinkedIn and X result titles", () => {
+    expect(parseLinkedInTitle("Jane Doe - CEO - Acme | LinkedIn")).toEqual({ name: "Jane Doe", title: "CEO", company: "Acme" });
+    expect(parseLinkedInTitle("Jane Doe – Founder at Acme Inc – LinkedIn")).toEqual({ name: "Jane Doe", title: "Founder", company: "Acme Inc" });
+    expect(parseXTitle("Jane Doe (@janed) / X", "https://x.com/janed")).toEqual({ name: "Jane Doe", x: "https://x.com/janed" });
+  });
+  it("guesses email shapes and learns the company's", () => {
+    expect(emailShapes("José García", "acme.com").slice(0, 3)).toEqual(["jose.garcia@acme.com", "jose@acme.com", "jgarcia@acme.com"]);
+    expect(learnShape(["jdoe@acme.com", "info@acme.com"], ["John Doe"])).toBe("flast");
+  });
+  it("reads emails, socials and buying signals from a page", () => {
+    const html = `<script src="https://connect.facebook.net/en_US/fbevents.js"></script><script>gtag('config','AW-123456789')</script>
+      <link href="https://cdn.shopify.com/x.css"><a href="https://calendly.com/acme/demo">Book</a>
+      <a href="https://boards.greenhouse.io/acme">Jobs</a><a href="https://www.linkedin.com/company/acme/">in</a><a href="https://x.com/acmehq">x</a>
+      <form><input type="email" name="email"><textarea></textarea></form> mail: sales@acme.com logo@2x.png © 2019 Acme`;
+    const links = ["https://calendly.com/acme/demo", "https://boards.greenhouse.io/acme", "https://www.linkedin.com/company/acme/", "https://x.com/acmehq"];
+    const s = signalsIn(html, links);
+    expect(s.tech).toContain("Shopify");
+    expect(s).toMatchObject({ online_booking: true, booking_tool: "calendly.com", meta_pixel: true, google_ads_tag: true, contact_form: true, copyright_year: 2019 });
+    expect(s.ats).toContain("greenhouse.io/acme");
+    expect(emailsIn(html, "acme.com")).toEqual(["sales@acme.com"]);
+    expect(socialsIn(links)).toMatchObject({ linkedin_company: ["https://www.linkedin.com/company/acme"], x: ["https://x.com/acmehq"] });
+  });
+  it("cuts the quoted email from a reply", () => {
+    expect(stripQuoted("Sounds good, Tuesday?\n\nOn Mon, Dec 21, 2026 at 9:00 AM Bob <b@x.com> wrote:\n> Hi Jane")).toBe("Sounds good, Tuesday?");
+  });
+});
+
+describe("booking", () => {
+  it("knows booking links", () => {
+    expect(providerOf("https://cal.com/bob/30min")).toBe("calcom");
+    expect(providerOf("https://calendly.com/bob/intro")).toBe("calendly");
+    expect(providerOf("https://app.iclosed.io/e/bob/discovery")).toBe("iclosed");
+    expect(providerOf("https://example.com")).toBeNull();
+  });
+  it("reads busy times from ICS, with weekly repeats", () => {
+    const ics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20261222T100000Z\nDTEND:20261222T110000Z\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART;TZID=Europe/Berlin:20261221T090000\nDTEND;TZID=Europe/Berlin:20261221T093000\nRRULE:FREQ=WEEKLY\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261223T100000Z\nDTEND:20261223T110000Z\nTRANSP:TRANSPARENT\nEND:VEVENT\nEND:VCALENDAR";
+    const busy = parseIcs(ics, Date.parse("2027-01-05T00:00:00Z"));
+    expect(busy[0]).toEqual({ start: Date.parse("2026-12-22T10:00:00Z"), end: Date.parse("2026-12-22T11:00:00Z") });
+    expect(busy.filter((b) => b.end - b.start === 1_800_000).map((b) => new Date(b.start).toISOString())).toEqual(["2026-12-21T08:00:00.000Z", "2026-12-28T08:00:00.000Z", "2027-01-04T08:00:00.000Z"]);
+    expect(busy).toHaveLength(4);
+  });
+});
+
+describe("leads, outbox and replies", () => {
+  const graphBox = () =>
+    run("INSERT INTO mailboxes (address, kind, config, daily_cap) VALUES (?,?,?,?)", "me@mine.com", "graph", JSON.stringify({ client_id: "c", tenant: "t", refresh_token: "r", access_token: "tok", expires_at: Date.now() + 3_600_000 }), 2);
+
+  it("saves, updates and lists leads", () => {
+    expect(saveLeads([{ name: "Jane Doe", email: "Jane@Acme.com", title: "CEO", email_status: "valid", timezone: "Europe/Berlin" }], "test")).toEqual({ added: 1, updated: 0 });
+    expect(saveLeads([{ email: "jane@acme.com", title: "Founder" }])).toEqual({ added: 0, updated: 1 });
+    expect(listLeads({ list: "test" })).toMatchObject([{ name: "Jane Doe", title: "Founder", domain: "acme.com", email: "jane@acme.com", status: "new" }]);
+  });
+
+  it("queues sequences, refuses bad ones, sends in working hours inside the cap, stops on reply", async () => {
+    graphBox();
+    saveLeads([
+      { name: "Jane Doe", email: "jane@acme.com", email_status: "valid", timezone: "Europe/Berlin" },
+      { name: "Bob Roe", email: "bob@beta.com", email_status: "guess" },
+    ]);
+    const jane = get("SELECT id FROM people WHERE email = 'jane@acme.com'").id;
+    const q = queueSequences({
+      campaign: "t",
+      start_at: "2026-12-22T09:00:00Z",
+      sequences: [
+        { person_id: jane, steps: [{ subject: "Your SDR roles", body: "Hi Jane, saw the SDR roles. Worth a chat?" }, { body: "Hi Jane, one more idea.", wait_days: 3 }] },
+        { email: "bob@beta.com", steps: [{ subject: "Hi", body: "Hi Bob" }] },
+      ],
+    });
+    expect(q.queued).toBe(2);
+    expect(q.refused).toEqual([{ who: "Bob Roe <bob@beta.com>", problems: ["step 1: the address isn't verified (guess): run verify_email first"] }]);
+    const sent: any[] = [];
+    const f = (async (url: string, init: any) => {
+      sent.push({ url, body: JSON.parse(init.body) });
+      return new Response(null, { status: 202 });
+    }) as any;
+    // 08:30 UTC Tuesday = 09:30 Berlin: inside the window
+    expect(await sendDue(new Date("2026-12-22T09:30:00Z"), f)).toBe(1);
+    expect(sent[0].url).toContain("graph.microsoft.com/v1.0/me/sendMail");
+    expect(sent[0].body.message.toRecipients[0].emailAddress.address).toBe("jane@acme.com");
+    expect(get("SELECT status FROM people WHERE id = ?", jane).status).toBe("contacted");
+    // a reply stops step 2
+    const r = recordIncoming({ address: "me@mine.com" } as any, [{ from: "jane@acme.com", subject: "Re: Your SDR roles", text: "Sure, Thursday?\n\nOn Tue wrote:\n> Hi", message_id: "<m1>", date: new Date(), auto: false }], new Map([["jane@acme.com", jane]]));
+    expect(r).toEqual({ replies: 1, bounces: 0 });
+    expect(get("SELECT status FROM people WHERE id = ?", jane).status).toBe("replied");
+    expect(outboxStatus("t").counts).toEqual({ sent: 1, cancelled: 1 });
+    expect(get("SELECT text FROM replies").text).toBe("Sure, Thursday?");
+  });
+
+  it("moves an email due at night to the lead's next morning", async () => {
+    graphBox();
+    saveLeads([{ name: "Jane", email: "jane@acme.com", email_status: "valid", timezone: "America/New_York" }]);
+    queueSequences({ start_at: "2026-12-22T03:00:00Z", sequences: [{ email: "jane@acme.com", steps: [{ subject: "Hi", body: "Hi Jane, short question." }] }] });
+    const f = (async () => new Response(null, { status: 202 })) as any;
+    expect(await sendDue(new Date("2026-12-22T03:00:00Z"), f)).toBe(0);
+    const at = Date.parse(get("SELECT send_at FROM outbox").send_at);
+    expect(at).toBeGreaterThanOrEqual(Date.parse("2026-12-22T13:00:00Z"));
+    expect(at).toBeLessThan(Date.parse("2026-12-22T14:00:00Z"));
+  });
+
+  it("marks bounces and opt-outs", () => {
+    saveLeads([{ name: "A", email: "a@x.com", email_status: "valid" }, { name: "B", email: "b@y.com", email_status: "valid" }]);
+    const a = get("SELECT id FROM people WHERE email='a@x.com'").id;
+    const b = get("SELECT id FROM people WHERE email='b@y.com'").id;
+    const m = new Map([["a@x.com", a], ["b@y.com", b]]);
+    recordIncoming({ address: "me@mine.com" } as any, [
+      { from: "mailer-daemon@mine.com", subject: "Undeliverable", text: "Delivery to a@x.com failed", message_id: "<b1>", date: new Date(), auto: false },
+      { from: "b@y.com", subject: "Re", text: "Please remove me from your list", message_id: "<b2>", date: new Date(), auto: false },
+    ], m);
+    expect(get("SELECT status, email_status FROM people WHERE id = ?", a)).toEqual({ status: "bounced", email_status: "invalid" });
+    expect(get("SELECT status FROM people WHERE id = ?", b).status).toBe("opted_out");
+  });
+});
+
+describe("the toolkit", () => {
+  it("has unique tool names with object schemas", () => {
+    const names = FREE_TOOLS.map((t) => t.name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const t of FREE_TOOLS) expect(t.schema.type).toBe("object");
+  });
+  it("ships the new skills", () => {
+    const list = readSkill(undefined);
+    for (const s of ["cold-email-law", "contact-forms", "social-posts", "free-toolkit"]) expect(list).toContain(`${s}: `);
+  });
+});

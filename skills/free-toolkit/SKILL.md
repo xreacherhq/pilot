@@ -1,0 +1,33 @@
+---
+name: free-toolkit
+description: How Pilot's free toolkit finds and reaches leads on its own (offer, company sources, research, decision makers, emails, sequences, replies, booking, mentions) and where each source is strong or weak. Load when planning a lead search or a first campaign with the free tools.
+---
+
+# The free toolkit, end to end
+
+## 1. Offer first
+save_offer with: what they sell, to whom (industry, size, role), the pain, proof (numbers, clients), the call to action, the sender's name and role. Learn it from their website with web_fetch, then fill gaps with 2-3 questions.
+
+## 2. Companies: pick the source by the customer
+- **Startups / tech**: find_companies source yc (filter batch, hiring, team size) and source search ("seed-stage B2B SaaS in Berlin").
+- **Companies with a need right now**: source jobs with the role that signals the need (selling a sales tool → companies hiring "SDR"; recruiting help → hiring "recruiter"; marketing service → hiring "marketing manager").
+- **Local businesses** (dentists, roofers, gyms, law firms): source osm with category + city. Free and broad, but only places that listed a website on OpenStreetMap.
+- **Anything else**: source search with a precise description, then research_company on each result.
+- Bigger reach: Xreacher's lead databases (free account: 500 leads a month) search 1.9B+ people by title, company, country.
+
+## 3. Research and signals
+research_company reads the site and gives signals (no model): ads running (meta_pixel, google_ads_tag), online_booking false (a booking tool's opening), open_roles and role_titles (growth, needs), tech (what they use: an integration angle or a competitor), contact_form, copyright_year (an old year = a stale site). Use one real signal in the first line of each email.
+
+## 4. People and emails
+- People pages from research_company often list the team; else find_people (LinkedIn and X profiles via search). Aim for 1-2 people per company: the owner/founder in small companies, the head of the function in bigger ones.
+- guess_email gives likely addresses (pattern learned from the site), then verify_email. Send only to valid; catch_all only if the user accepts ~50% bounces; never guesses.
+
+## 5. Sequences
+- 2-4 steps: a short first email (under ~120 words, one signal, one ask), follow-ups 3-5 days apart that add something new (a result, a resource, a different angle), a polite last one.
+- queue_emails runs the pre-send check, keeps to each mailbox's daily cap (new mailboxes: warm up and start at 10-20 a day; see warmup-and-volume) and the lead's working hours, and stops on a reply.
+
+## 6. Replies and booking
+check_replies regularly; answer real replies fast (answer_reply). When someone agrees to talk, offer two times from free_times in their time zone, then book_call. Opt-outs and bounces are handled automatically.
+
+## 7. Warm leads
+find_mentions with the pain in the customer's words ("looking for a cold email tool", "recommend a bookkeeper") finds people asking right now; reply where they asked, or reach them by email if their company is clear.
