@@ -1,6 +1,6 @@
 ---
 name: aliasmode-troubleshooting
-description: Fix AliasMode and antidetect problems in order: app, Local API, profile, proxy, leaks, session, limits, linking, Pilot browser, import. Use when AliasMode will not start or open a browser, a profile keeps logging out, a proxy fails, an account is restricted or linked, Pilot's browser fails, or an AliasMode import breaks.
+description: Fix AliasMode and antidetect problems in order - app, Local API, profile, proxy, leaks, session, limits, linking, Pilot browser, import. Use when AliasMode will not start or open a browser, a profile keeps logging out, a proxy fails, an account is restricted or linked, Pilot's browser fails, or an AliasMode import breaks.
 ---
 
 # AliasMode troubleshooting

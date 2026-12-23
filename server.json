@@ -1,0 +1,36 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.xreacherhq/pilot",
+  "title": "Xreacher Pilot",
+  "description": "Open-source AI SDR: find B2B leads, verify emails, send cold email sequences, read replies.",
+  "websiteUrl": "https://github.com/xreacherhq/pilot#readme",
+  "repository": {
+    "url": "https://github.com/xreacherhq/pilot",
+    "source": "github",
+    "id": "1477953850"
+  },
+  "icons": [
+    {
+      "src": "https://xreacher.com/logo.svg",
+      "mimeType": "image/svg+xml"
+    }
+  ],
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "xreacher",
+      "version": "0.1.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}

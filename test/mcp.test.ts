@@ -36,6 +36,8 @@ describe("xr mcp", () => {
     const names = skillList().map((s) => s.name);
     expect(names).toContain("x-limits");
     expect(skillList().every((s) => s.description)).toBe(true);
+    // Plain YAML: an unquoted ": " makes `npx skills` and other strict parsers skip the skill.
+    expect(skillList().filter((s) => s.description.includes(": ")).map((s) => s.name)).toEqual([]);
     expect(readSkill(undefined)).toContain("x-limits: ");
     expect(readSkill("x-limits")).toContain("# X limits");
     expect(() => readSkill("../secrets")).toThrow("No skill");
