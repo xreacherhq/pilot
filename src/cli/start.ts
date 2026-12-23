@@ -240,7 +240,7 @@ export function resumeFlag(args: string[]): { resume?: "last" | "pick"; rest: st
 }
 
 /** Pi's TUI, logged in (the cloud is the model) or out (the user's own key). */
-export async function start(args: string[], auth: Auth | null): Promise<void> {
+export async function start(args: string[], auth: Auth | null, first?: string): Promise<void> {
   quietPiBugReports();
   quietPiMessages();
   xreacherLoginMenu();
@@ -259,7 +259,7 @@ export async function start(args: string[], auth: Auth | null): Promise<void> {
     cloudCommandPalette(undefined, own?.skills ?? []);
     cloudSettings(undefined, () => auth, () => auth.host);
     const { resume, rest } = resumeFlag(args);
-    await main(["--provider", "xreacher", "--model", "pilot", "--no-session", "--tools", CLOUD_TOOLS, ...rest], {
+    await main(["--provider", "xreacher", "--model", "pilot", "--no-session", "--tools", CLOUD_TOOLS, ...rest, ...(first ? [first] : [])], {
       extensionFactories: [
         { name: "xreacher-bridge", factory: bridge },
         { name: "xreacher-cloud", factory: cloudExtension(auth, cwd, undefined, { resume }) },
@@ -269,7 +269,7 @@ export async function start(args: string[], auth: Auth | null): Promise<void> {
     await main(localArgs(args, getAgentDir(), cwd), {
       extensionFactories: [
         { name: "xreacher-bridge", factory: bridge },
-        { name: "xreacher-local", factory: localExtension() },
+        { name: "xreacher-local", factory: localExtension(first) },
         { name: "xreacher-ollama", factory: ollamaExtension() },
       ],
     });

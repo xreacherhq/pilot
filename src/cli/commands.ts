@@ -12,6 +12,9 @@ export const HELP = `Xreacher Pilot: an agent for outbound, in your terminal. xr
   xr                    start (logged in: your Xreacher Pilot; logged out: your own model key)
   xr continue           back into your latest Pilot chat (also --continue, -c)
   xr resume             pick an older Pilot chat to continue (also --resume, -r)
+  xr try <site>         find ~25 real leads for a website, with draft openers and a CSV (no signup)
+  xr play [name] [args] list the plays, or run one (ready-made lead searches and campaigns)
+  xr doctor             check the setup, with the fix for anything wrong
   xr connect            add Pilot's tools to Claude Code, Codex and Claude Desktop (runs on your plan)
   xr mcp                Pilot's tools as an MCP server (what xr connect adds)
   xr worker             keep sending queued emails and reading replies (leave it running)
@@ -31,8 +34,10 @@ Not affiliated with Anthropic.`;
 
 const FLAGS: Record<string, string> = { "--help": "help", "-h": "help", "--version": "version", "-v": "version" };
 /** Commands only as the one word after xr: `xr continue with the Berlin list` is a message for Pilot. */
-const ALONE = ["help", "version", "update", "upgrade", "continue", "resume", "connect", "mcp", "worker"];
-const COMMANDS = [...ALONE, "login", "logout", "whoami", "config"];
+const ALONE = ["help", "version", "update", "upgrade", "continue", "resume", "connect", "mcp", "worker", "doctor"];
+/** try and play take their own arguments (a site, a play's name and values). */
+const WITH_ARGS = ["try", "play"];
+const COMMANDS = [...ALONE, "login", "logout", "whoami", "config", ...WITH_ARGS];
 
 /** The command the arguments ask for, or undefined: start Pilot (anything else is Pi's, or a message). */
 export function command(args: string[]): string | undefined {
@@ -55,7 +60,8 @@ function oneSlip(a: string, b: string): boolean {
 /** A lone word one slip away from a command (xr logn, xr hlep): the command it meant. Anything else is a message for Pilot. */
 export function meant(args: string[]): string | undefined {
   if (args.length !== 1 || !/^[a-z]{3,}$/i.test(args[0])) return undefined;
-  return COMMANDS.find((c) => oneSlip(args[0].toLowerCase(), c));
+  // Not try or play: "plan", "pay" or "toy" alone are more likely a message.
+  return COMMANDS.find((c) => !WITH_ARGS.includes(c) && oneSlip(args[0].toLowerCase(), c));
 }
 
 /** `xr whoami`: who is signed in, and which model answers. */

@@ -15,6 +15,18 @@ describe("xr's commands in plain words", () => {
     expect(command(["config", "host", "https://dev.example.com"])).toBe("config");
   });
 
+  it("takes try and play with their arguments, doctor alone", () => {
+    expect(command(["try"])).toBe("try");
+    expect(command(["try", "acme.com", "-p"])).toBe("try");
+    expect(command(["play"])).toBe("play");
+    expect(command(["play", "hiring-signal", "head", "of", "sales"])).toBe("play");
+    expect(command(["doctor"])).toBe("doctor");
+    expect(command(["doctor", "my", "first", "email"])).toBeUndefined();
+    // A lone word near try or play is a message, not a slip.
+    expect(["plan", "pay", "toy", "tyr"].map((w) => meant([w]))).toEqual([undefined, undefined, undefined, undefined]);
+    expect(meant(["doctr"])).toBe("doctor");
+  });
+
   it("leaves a sentence, Pi's flags and Pi's own commands alone", () => {
     expect(command([])).toBeUndefined();
     expect(command(["find 50 founders in Berlin"])).toBeUndefined();

@@ -30,8 +30,14 @@ function footer(ctx: ExtensionContext, model: string): void {
   ctx.ui.setFooter((_tui, theme) => new Text(theme.fg("dim", `${where}  ·  Xreacher Pilot (local, no model yet)`), 0, 0));
 }
 
-export function localExtension(): ExtensionFactory {
+/** `first`: the message xr try / xr play start with. It goes out once a model is there: at the start, or when one is picked. */
+export function localExtension(first?: string): ExtensionFactory {
   return (pi: ExtensionAPI) => {
+    let pending = first;
+    const sendFirst = () => {
+      if (pending) pi.sendUserMessage(pending);
+      pending = undefined;
+    };
     // Logged out here, so the account part is the one tool that says how to sign in.
     for (const t of [...FREE_TOOLS, ACCOUNT_STUB])
       pi.registerTool({
@@ -56,6 +62,7 @@ export function localExtension(): ExtensionFactory {
         signIn = true;
         ctx.shutdown();
       };
+      if (e.reason === "startup" && modelLabel(ctx.model)) sendFirst();
       if (!ask) return;
       const { paint, landed } = splash;
       void landed
@@ -81,7 +88,7 @@ export function localExtension(): ExtensionFactory {
             // Pi stops the TUI and gives the terminal back, then session_shutdown signs in (or not: ctrl+d quits).
             signIn = pick === 0;
             ctx.shutdown();
-          } else if (pick === 1) ctx.ui.notify("Local mode. Add a key with /login, or pick a model with /model.", "info");
+          } else if (pick === 1) ctx.ui.notify(`Local mode. Add a key with /login, or pick a model with /model.${pending ? " Then Pilot starts on what you asked." : ""}`, "info");
         })
         .catch(() => {});
     });
@@ -97,6 +104,7 @@ export function localExtension(): ExtensionFactory {
     });
     pi.on("model_select", async (e, ctx) => {
       splash?.update({ model: modelLabel(e.model) });
+      if (modelLabel(e.model)) sendFirst();
       if (ctx.mode === "tui") footer(ctx, modelLabel(e.model));
     });
   };

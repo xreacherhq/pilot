@@ -85,6 +85,20 @@ if (cmd === "version") {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
   }
+} else if (cmd === "doctor") {
+  const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  const { text, ok } = await (await import("./doctor.js")).doctor(pkg.version);
+  console.log(text);
+  process.exit(ok ? 0 : 1);
+} else if (cmd === "try" || cmd === "play") {
+  const first = (await import("./first.js")).firstMessage(cmd, args, !!readAuth());
+  if ("say" in first) {
+    (first.code ? console.error : console.log)(first.say);
+    process.exit(first.code);
+  }
+  // Print mode and the cloud take it as Pi's message; local mode sends it once a model is there (the first-run choice comes first).
+  if (first.print) await startPilot(["-p", first.message], readAuth());
+  else await startPilot([], readAuth(), first.message);
 } else if (cmd === "whoami") {
   console.log(whoami(readAuth(), process.env.PI_CODING_AGENT_DIR ?? join(configDir(), "agent")));
 } else if (cmd === "config") {
@@ -116,7 +130,7 @@ if (cmd === "version") {
 }
 
 /** Pi's TUI, after the switches Pi reads from the environment when it loads. */
-async function startPilot(argv: string[], auth: ReturnType<typeof readAuth>): Promise<void> {
+async function startPilot(argv: string[], auth: ReturnType<typeof readAuth>, first?: string): Promise<void> {
   // This start runs a build the background update made: say so once. Then look for the next (once a day, never waited for).
   const updated = process.stdout.isTTY ? updatedNote() : null;
   if (updated) console.log(updated);
@@ -125,5 +139,5 @@ async function startPilot(argv: string[], auth: ReturnType<typeof readAuth>): Pr
   process.env.PI_TELEMETRY ??= "0";
   process.env.PI_SKIP_VERSION_CHECK ??= "1";
   const { start } = await import("./start.js");
-  await start(argv, auth);
+  await start(argv, auth, first);
 }

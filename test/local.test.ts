@@ -63,4 +63,17 @@ describe("logged out", () => {
     expect(out.content[0].text).toBe(NEEDS_ACCOUNT);
     expect(NEEDS_ACCOUNT).toContain("xr login");
   });
+
+  it("sends xr try's message once a model is picked, and only once", async () => {
+    const { localExtension } = await import("../src/cli/local.js");
+    const on = new Map<string, any>();
+    const sent: string[] = [];
+    localExtension("Find my first leads for acme.com")({ registerTool: () => {}, on: (e: string, f: any) => on.set(e, f), sendUserMessage: (m: string) => sent.push(m) } as any);
+    const ctx = { mode: "print", cwd: "/", ui: {} };
+    await on.get("model_select")({ model: { id: "unknown", provider: "x" } }, ctx);
+    expect(sent).toEqual([]);
+    await on.get("model_select")({ model: { id: "claude-x", provider: "anthropic" } }, ctx);
+    await on.get("model_select")({ model: { id: "claude-y", provider: "anthropic" } }, ctx);
+    expect(sent).toEqual(["Find my first leads for acme.com"]);
+  });
 });
