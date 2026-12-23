@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { all, get, getKey, run, setKey } from "./db.js";
 import { type Incoming, type Mailbox, mailbox, mailboxes, readInbox, sendMail, stripQuoted } from "./mail.js";
 
@@ -11,6 +13,24 @@ import { type Incoming, type Mailbox, mailbox, mailboxes, readInbox, sendMail, s
 const PLACEHOLDER = /\{\{[^}]*\}\}|\{\s*(first_?name|last_?name|name|company|title|city)\s*\}|\[\s*(first_?name|last_?name|full_?name|name|company|title|your name|insert[^\]]*)\s*\]|<\s*(first_?name|name|company)\s*>|\bXX+\b|lorem ipsum/i;
 const NAME_LEFT = /\b(hi|hey|hello|dear)\s+(name|first ?name|there name)\b[,!]?/i;
 const SPAM = /\b(100% free|act now|risk[- ]free|guaranteed?|click here|buy now|limited time|no obligation|winner|cash bonus|double your|earn \$|make money|order now|special promotion|this isn'?t spam|urgent response)\b|\${3,}|!!!/i;
+
+// Lines that read as AI-written or templated and cut replies.
+const SLOP = /\b(i hope (this|my) (email|message|note) finds you( well)?|hope this finds you well|i hope you('| a)re (doing )?well|i came across your (profile|company|website|post|page)|i wanted to reach out|in today's fast[- ]paced)\b/i;
+const QUICK_OPENER = /^\s*(?:(?:hi|hey|hello|dear)\b[^\n,!]{0,40}[,!]?\s*)?quick question\b/i;
+
+/** AI-sounding lines in a draft (no model). */
+export function slopLines(text: string): string[] {
+  const out: string[] = [];
+  const s = text.match(SLOP);
+  if (s) out.push(`AI-sounding line "${s[0]}": cut it or say something specific to them`);
+  if (QUICK_OPENER.test(text)) out.push(`"quick question" as the opener reads as a template: open with the reason you're writing`);
+  const dashes = (text.match(/\u2014/g) ?? []).length;
+  if (dashes >= 2) out.push(`${dashes} em dashes read as AI-written: use commas or full stops`);
+  return out;
+}
+
+/** The approval: a draft's hash when it passed the check. Any edit changes it. */
+export const textHash = (subject: string, body: string) => createHash("sha256").update(`${subject}\n${body}`).digest("hex");
 
 export type Check = { ok: boolean; problems: string[] };
 
@@ -30,6 +50,7 @@ export function preSendCheck(e: { to: string; subject: string; body: string; ste
   if ((e.step ?? 1) === 1 && words > 220) problems.push(`${words} words (a first cold email should stay under ~150)`);
   const spam = text.match(SPAM);
   if (spam) problems.push(`spam-trigger phrase "${spam[0]}"`);
+  problems.push(...slopLines(e.body));
   if (e.email_status === "invalid") problems.push("the address was checked and is invalid");
   else if (e.email_status === "catch_all" && !e.allow_catch_all) problems.push("catch-all domain: about half bounce (allow_catch_all to send anyway)");
   else if (e.email_status !== "valid" && e.email_status !== "catch_all") problems.push(`the address isn't verified (${e.email_status || "never checked"}): run verify_email first`);
@@ -67,7 +88,7 @@ export const defaultTz = () => validTz(getKey("default_timezone")) ?? Intl.DateT
 
 // ---- queueing ----
 
-export type Step = { subject?: string; body: string; wait_days?: number };
+export type Step = { subject?: string; body: string; wait_days?: number; facts_used?: { fact: string; source?: string }[] };
 
 /**
  * Queues a sequence for each person: step 1 at `start_at` (or now), each next step `wait_days`
@@ -117,8 +138,8 @@ export function queueSequences(a: {
       if (i > 0) at = new Date(at.getTime() + (st.wait_days ?? 3) * 86_400_000);
       const subject = i === 0 ? subject1 : st.subject || (subject1 ? `Re: ${subject1.replace(/^re:\s*/i, "")}` : "");
       const r = run(
-        "INSERT INTO outbox (person_id, mailbox, to_email, subject, body, campaign, step, first_id, send_at) VALUES (?,?,?,?,?,?,?,?,?)",
-        p.id, box, to, subject, st.body, a.campaign ?? null, i + 1, firstId, at.toISOString(),
+        "INSERT INTO outbox (person_id, mailbox, to_email, subject, body, campaign, step, first_id, send_at, checked_hash, facts) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        p.id, box, to, subject, st.body, a.campaign ?? null, i + 1, firstId, at.toISOString(), textHash(subject, st.body), st.facts_used?.length ? JSON.stringify(st.facts_used) : null,
       );
       if (i === 0) firstId = Number(r.lastInsertRowid);
       queued++;
@@ -187,6 +208,15 @@ export async function sendDue(now = new Date(), f: typeof fetch = fetch): Promis
       // outside their working hours: a few minutes into the next window
       run("UPDATE outbox SET send_at = ? WHERE id = ?", new Date(win.getTime() + Math.floor(Math.random() * 45) * 60_000).toISOString(), due.id);
       continue;
+    }
+    // edited since it was checked (or queued before checks were stored): check the copy again
+    if (textHash(due.subject ?? "", due.body ?? "") !== due.checked_hash) {
+      const c = preSendCheck({ to: due.to_email, subject: due.subject ?? "", body: due.body ?? "", step: due.step, email_status: due.email_status, allow_catch_all: true });
+      if (!c.ok) {
+        run("UPDATE outbox SET status = 'failed', error = ? WHERE id = ?", `changed after the check: ${c.problems.join("; ")}`, due.id);
+        continue;
+      }
+      run("UPDATE outbox SET checked_hash = ? WHERE id = ?", textHash(due.subject ?? "", due.body ?? ""), due.id);
     }
     // claim it, so a second sender (xr and Claude Desktop both open) can't send it too
     if (Number(run("UPDATE outbox SET status = 'sending' WHERE id = ? AND status = 'queued'", due.id).changes) !== 1) continue;

@@ -25,6 +25,7 @@ research_company reads the site and gives signals (no model): ads running (meta_
 ## 5. Sequences
 - 2-4 steps: a short first email (under ~120 words, one signal, one ask), follow-ups 3-5 days apart that add something new (a result, a resource, a different angle), a polite last one.
 - queue_emails runs the pre-send check, keeps to each mailbox's daily cap (new mailboxes: warm up and start at 10-20 a day; see warmup-and-volume) and the lead's working hours, and stops on a reply.
+- Fact-check each draft before queueing: every claim about the person must come from the research you saved (site, signals, notes, profile); cut what you can't source and pass the rest as facts_used. No "hope this finds you well", "I came across your profile", "quick question" openers or em dashes: the check refuses them.
 
 ## 6. Replies and booking
 check_replies regularly; answer real replies fast (answer_reply). When someone agrees to talk, offer two times from free_times in their time zone, then book_call. Opt-outs and bounces are handled automatically.

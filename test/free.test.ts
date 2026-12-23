@@ -8,7 +8,7 @@ process.env.XREACHER_DIR = mkdtempSync(join(tmpdir(), "xr-free-"));
 process.env.XR_NO_SENDER = "1";
 
 const { resetDb, run, get } = await import("../src/free/db.js");
-const { preSendCheck, nextWindow, queueSequences, sendDue, recordIncoming, outboxStatus } = await import("../src/free/outbox.js");
+const { preSendCheck, nextWindow, queueSequences, sendDue, recordIncoming, outboxStatus, textHash } = await import("../src/free/outbox.js");
 const { parseDdg } = await import("../src/free/web.js");
 const { parseLinkedInTitle, parseXTitle, emailShapes, learnShape, saveLeads, listLeads } = await import("../src/free/people.js");
 const { signalsIn, emailsIn, socialsIn } = await import("../src/free/site.js");
@@ -179,5 +179,35 @@ describe("the toolkit", () => {
   it("ships the new skills", () => {
     const list = readSkill(undefined);
     for (const s of ["cold-email-law", "contact-forms", "social-posts", "free-toolkit"]) expect(list).toContain(`${s}: `);
+  });
+});
+
+describe("fact and slop check", () => {
+  const ok = { to: "jane@acme.com", subject: "Your SDR roles", body: "Hi Jane, saw the SDR roles. Worth a chat?", email_status: "valid" };
+  it("refuses AI-sounding lines like placeholders", () => {
+    const p = (body: string) => preSendCheck({ ...ok, body }).problems.join(" | ");
+    expect(p("Hi Jane, I hope this email finds you well.")).toContain("AI-sounding");
+    expect(p("Hi Jane, I came across your profile and")).toContain("AI-sounding");
+    expect(p("Hey Jane, quick question: who runs sales?")).toContain("quick question");
+    expect(p("Hi Jane — saw the roles — worth a chat?")).toContain("em dashes");
+    expect(preSendCheck({ ...ok, body: "Hi Jane, short question about the roles." }).ok).toBe(true);
+  });
+
+  it("binds the check to the text: an edited email is checked again before it goes out", async () => {
+    run("INSERT INTO mailboxes (address, kind, config, daily_cap) VALUES (?,?,?,?)", "me@mine.com", "graph", JSON.stringify({ client_id: "c", tenant: "t", refresh_token: "r", access_token: "tok", expires_at: Date.now() + 3_600_000 }), 5);
+    saveLeads([{ name: "Jane", email: "jane@acme.com", email_status: "valid", timezone: "Europe/Berlin" }, { name: "Ann", email: "ann@b.com", email_status: "valid", timezone: "Europe/Berlin" }]);
+    const facts = [{ fact: "hiring two SDRs", source: "https://acme.com/jobs" }];
+    queueSequences({ start_at: "2026-12-22T09:00:00Z", sequences: [{ email: "jane@acme.com", steps: [{ subject: "Your SDR roles", body: "Hi Jane, saw the SDR roles. Worth a chat?", facts_used: facts }] }, { email: "ann@b.com", steps: [{ subject: "Hi", body: "Hi Ann, saw the launch." }] }] });
+    const jane = get("SELECT * FROM outbox WHERE to_email = 'jane@acme.com'");
+    expect(jane.checked_hash).toBe(textHash("Your SDR roles", "Hi Jane, saw the SDR roles. Worth a chat?"));
+    expect(JSON.parse(jane.facts)).toEqual(facts);
+    run("UPDATE outbox SET body = 'Hi Jane, I hope this finds you well.' WHERE id = ?", jane.id);
+    run("UPDATE outbox SET body = 'Hi Ann, saw the launch last week.' WHERE to_email = 'ann@b.com'");
+    const f = (async () => new Response(null, { status: 202 })) as any;
+    expect(await sendDue(new Date("2026-12-22T09:30:00Z"), f)).toBe(0); // one email per mailbox per tick: Jane's fails the re-check
+    expect(await sendDue(new Date("2026-12-22T09:30:00Z"), f)).toBe(1);
+    expect(get("SELECT status, error FROM outbox WHERE id = ?", jane.id)).toMatchObject({ status: "failed", error: expect.stringContaining("changed after the check") });
+    const ann = get("SELECT status, checked_hash FROM outbox WHERE to_email = 'ann@b.com'");
+    expect(ann).toEqual({ status: "sent", checked_hash: textHash("Hi", "Hi Ann, saw the launch last week.") });
   });
 });

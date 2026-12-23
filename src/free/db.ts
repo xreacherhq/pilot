@@ -26,7 +26,8 @@ CREATE INDEX IF NOT EXISTS people_list ON people(list);
 CREATE TABLE IF NOT EXISTS outbox (
   id INTEGER PRIMARY KEY, person_id INTEGER, mailbox TEXT, to_email TEXT, subject TEXT, body TEXT,
   campaign TEXT, step INTEGER DEFAULT 1, first_id INTEGER, send_at TEXT, status TEXT DEFAULT 'queued',
-  message_id TEXT, error TEXT, sent_at TEXT, created_at TEXT DEFAULT (datetime('now'))
+  message_id TEXT, error TEXT, sent_at TEXT, created_at TEXT DEFAULT (datetime('now')),
+  checked_hash TEXT, facts TEXT
 );
 CREATE INDEX IF NOT EXISTS outbox_due ON outbox(status, send_at);
 CREATE TABLE IF NOT EXISTS replies (
@@ -66,6 +67,9 @@ export function openDb(file = join(configDir(), "pilot.db")): DatabaseSync {
   db = new (sqlite().DatabaseSync)(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
   db.exec(SCHEMA);
+  // columns added after the first release
+  const cols = new Set((db.prepare("PRAGMA table_info(outbox)").all() as any[]).map((c) => c.name));
+  for (const c of ["checked_hash", "facts"]) if (!cols.has(c)) db.exec(`ALTER TABLE outbox ADD COLUMN ${c} TEXT`);
   if (file !== ":memory:") {
     try {
       for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) chmodSync(f, 0o600); // mailbox passwords and keys live here
