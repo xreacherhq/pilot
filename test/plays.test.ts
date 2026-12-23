@@ -94,7 +94,7 @@ describe("plays", () => {
   it("list_plays and get_play serve them over MCP; account plays say how to sign in", async () => {
     const tool = (n: string) => FREE_TOOLS.find((t) => t.name === n)!;
     expect(await tool("list_plays").run({})).toContainEqual(expect.objectContaining({ name: "hiring-signal", usage: "xr play hiring-signal <role>" }));
-    expect(await tool("get_play").run({ name: "hiring-signal", args: { role: "SDR" } })).toContain("hiring a SDR right now");
+    expect(await tool("get_play").run({ name: "hiring-signal", args: { role: "SDR" } })).toContain("the list `hiring-signal SDR`");
     await expect(tool("get_play").run({ name: "hiring-signal" })).rejects.toThrow("Usage");
   });
 });
