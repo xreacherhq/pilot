@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,7 +10,7 @@ process.env.XR_NO_SENDER = "1";
 const { resetDb, run, get } = await import("../src/free/db.js");
 const { preSendCheck, nextWindow, queueSequences, sendDue, recordIncoming, outboxStatus } = await import("../src/free/outbox.js");
 const { parseDdg } = await import("../src/free/web.js");
-const { parseLinkedInTitle, parseXTitle, emailShapes, learnShape, saveLeads, listLeads } = await import("../src/free/people.js");
+const { parseLinkedInTitle, parseXTitle, emailShapes, learnShape, saveLeads, listLeads, exportLeads } = await import("../src/free/people.js");
 const { signalsIn, emailsIn, socialsIn } = await import("../src/free/site.js");
 const { parseIcs, providerOf } = await import("../src/free/booking.js");
 const { stripQuoted } = await import("../src/free/mail.js");
@@ -110,6 +110,27 @@ describe("leads, outbox and replies", () => {
     expect(listLeads({ list: "test" })).toMatchObject([{ name: "Jane Doe", title: "Founder", domain: "acme.com", email: "jane@acme.com", status: "new" }]);
   });
 
+  it("exports a CSV that Instantly, Smartlead and HeyReach import as it is", () => {
+    saveLeads(
+      [
+        { name: "Jane van Doe", email: "jane@acme.com", title: "CEO", email_status: "valid", linkedin: "https://linkedin.com/in/jane", source: "https://acme.com/team", notes: "Hiring 3 SDRs, says so on careers" },
+        { name: "Bob Roe", email: "bob@beta.com", email_status: "catch_all" },
+        { name: "Ann Lee", email: "ann@gamma.com" },
+      ],
+      "acme.com",
+    );
+    const file = join(process.env.XREACHER_DIR!, "seq.csv");
+    expect(exportLeads(file, { list: "acme.com", format: "sequencer" }).rows).toBe(3);
+    const [head, ...rows] = readFileSync(file, "utf8").trim().split("\n");
+    expect(head).toBe("email,first_name,last_name,company,website,title,linkedin,fit_reason,source,email_confidence");
+    expect(rows).toContain("jane@acme.com,Jane,van Doe,acme.com,https://acme.com,CEO,https://linkedin.com/in/jane,\"Hiring 3 SDRs, says so on careers\",https://acme.com/team,valid");
+    expect(rows.find((r) => r.startsWith("bob@"))?.endsWith(",risky")).toBe(true);
+    expect(rows.find((r) => r.startsWith("ann@"))?.endsWith(",guess")).toBe(true);
+    // Without the format: the full export as before.
+    exportLeads(file, { list: "acme.com" });
+    expect(readFileSync(file, "utf8").split("\n")[0]).toBe("name,title,company,domain,email,email_status,linkedin,x,timezone,status,list,signals");
+  });
+
   it("queues sequences, refuses bad ones, sends in working hours inside the cap, stops on reply", async () => {
     graphBox();
     saveLeads([
@@ -178,6 +199,6 @@ describe("the toolkit", () => {
   });
   it("ships the new skills", () => {
     const list = readSkill(undefined);
-    for (const s of ["cold-email-law", "contact-forms", "social-posts", "free-toolkit"]) expect(list).toContain(`${s}: `);
+    for (const s of ["cold-email-law", "contact-forms", "social-posts", "free-toolkit", "first-leads"]) expect(list).toContain(`${s}: `);
   });
 });

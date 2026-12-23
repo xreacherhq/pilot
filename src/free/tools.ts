@@ -9,6 +9,7 @@ import { all, get, getKey, run, setKey } from "./db.js";
 import { addMailbox, connectMicrosoft, mailboxes, updateMailbox } from "./mail.js";
 import { findMentions } from "./mentions.js";
 import { answerReply, cancelEmails, checkReplies, listReplies, outboxStatus, preSendCheck, queueSequences } from "./outbox.js";
+import { fillPlay, findPlay, playList, playUsage } from "./plays.js";
 import { exportLeads, findPeople, guessEmail, listLeads, saveLeads, verifyEmail } from "./people.js";
 import { researchCompany } from "./site.js";
 import { findCompanies } from "./sources.js";
@@ -98,6 +99,22 @@ export const FREE_TOOLS: Tool[] = [
     run: async (a) => readSkill(a?.name ? String(a.name) : undefined),
   },
   {
+    name: "list_plays",
+    description: "Ready-made lead searches and campaigns (plays): name, title, what each needs (free, or a free Xreacher account), channels and arguments. Run one with get_play.",
+    schema: obj({}),
+    run: async () => playList().map((p) => ({ name: p.name, title: p.title, description: p.description, args: p.args, channels: p.channels, needs: p.needs, usage: playUsage(p) })),
+  },
+  {
+    name: "get_play",
+    description: "A play's instructions with its arguments filled in: follow them step by step.",
+    schema: obj({ name: str("The play's name (list_plays)."), args: { type: "object", additionalProperties: { type: "string" }, description: "The play's arguments by name, e.g. { \"role\": \"SDR\" }." } }, ["name"]),
+    run: async (a) => {
+      const play = findPlay(String(a.name));
+      if (play.needs === "account" && !signedIn()) return NEEDS_ACCOUNT;
+      return fillPlay(play, a.args ?? {});
+    },
+  },
+  {
     name: "web_search",
     description: "Search the web (site:, quotes and OR work). Free by default; brave_api_key or serper_api_key make it steadier.",
     schema: obj({ query: str("The search."), count: num("Results, up to 20 (default 10).") }, ["query"]),
@@ -174,8 +191,8 @@ export const FREE_TOOLS: Tool[] = [
   },
   {
     name: "export_leads",
-    description: "Writes the leads (same filters as list_leads) to a CSV file: for any sequencer, a CRM, or Xreacher's CSV import (to DM them on X, LinkedIn or Telegram).",
-    schema: obj({ path: str("File path, e.g. leads.csv."), list: str(""), status: str(""), email_status: str("") }, ["path"]),
+    description: "Writes the leads (same filters as list_leads) to a CSV file: for any sequencer, a CRM, or Xreacher's CSV import (to DM them on X, LinkedIn or Telegram). format 'sequencer': email, first_name, last_name, company, website, title, linkedin, fit_reason (the notes), source, email_confidence: Instantly, Smartlead and HeyReach import it as it is.",
+    schema: obj({ path: str("File path, e.g. leads.csv."), list: str(""), status: str(""), email_status: str(""), format: { type: "string", enum: ["full", "sequencer"] } }, ["path"]),
     run: async (a) => exportLeads(String(a.path), a),
   },
   {

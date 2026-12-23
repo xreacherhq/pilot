@@ -165,7 +165,7 @@ export function listLeads(q: { list?: string; status?: string; email_status?: st
   if (q.domain) where.push("p.domain = ?"), params.push(hostOf(q.domain));
   if (q.search) where.push("(p.name LIKE ? OR p.title LIKE ? OR c.name LIKE ? OR p.domain LIKE ?)"), params.push(...Array(4).fill(`%${q.search}%`));
   return all(
-    `SELECT p.id, p.name, p.title, p.email, p.email_status, p.linkedin, p.x, p.timezone, p.status, p.list, p.domain, c.name AS company, c.signals
+    `SELECT p.id, p.name, p.title, p.email, p.email_status, p.linkedin, p.x, p.timezone, p.status, p.list, p.domain, p.source, p.notes, c.name AS company, c.signals
      FROM people p LEFT JOIN companies c ON c.domain = p.domain ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
      ORDER BY p.id DESC LIMIT ?`,
     ...params,
@@ -178,10 +178,21 @@ const csvCell = (v: unknown) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-/** A CSV of the leads (any sequencer or Xreacher's CSV import takes it). */
-export function exportLeads(path: string, q: Parameters<typeof listLeads>[0]): { path: string; rows: number } {
-  const rows = listLeads({ ...q, limit: q.limit ?? 5000 });
-  const cols = ["name", "title", "company", "domain", "email", "email_status", "linkedin", "x", "timezone", "status", "list", "signals"];
+/** Instantly, Smartlead and HeyReach map these column names by themselves. */
+const SEQUENCER = ["email", "first_name", "last_name", "company", "website", "title", "linkedin", "fit_reason", "source", "email_confidence"];
+
+/** A lead as a sequencer row: the name split, the notes as the fit reason, the check as valid / risky / guess. */
+const sequencerRow = (r: any) => {
+  const [first = "", ...last] = String(r.name ?? "").trim().split(/\s+/);
+  const confidence = r.email_status === "valid" ? "valid" : ["catch_all", "risky", "unknown"].includes(r.email_status) ? "risky" : r.email ? "guess" : "";
+  return { ...r, first_name: first, last_name: last.join(" "), company: r.company ?? r.domain, website: r.domain ? `https://${r.domain}` : "", fit_reason: r.notes, email_confidence: confidence };
+};
+
+/** A CSV of the leads (any sequencer or Xreacher's CSV import takes it). format "sequencer": the columns sequencers import as they are. */
+export function exportLeads(path: string, q: Parameters<typeof listLeads>[0] & { format?: string }): { path: string; rows: number } {
+  const seq = q.format === "sequencer";
+  const rows = listLeads({ ...q, limit: q.limit ?? 5000 }).map((r) => (seq ? sequencerRow(r) : r));
+  const cols = seq ? SEQUENCER : ["name", "title", "company", "domain", "email", "email_status", "linkedin", "x", "timezone", "status", "list", "signals"];
   const file = resolve(path);
   writeFileSync(file, [cols.join(","), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(","))].join("\n") + "\n");
   return { path: file, rows: rows.length };
