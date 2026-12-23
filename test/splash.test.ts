@@ -153,7 +153,7 @@ describe("the splash in Pi", () => {
       expect(p.render().join("").includes("▀██▀")).toBe(!expected);
       p.dispose();
     }
-    expect(readFileSync(join(process.env.XREACHER_DIR!, "splash-seen"), "utf8").trim()).toBe("0.1.0");
+    expect(readFileSync(join(process.env.XREACHER_DIR!, "splash-seen"), "utf8").trim()).toBe(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
   });
 });
 
