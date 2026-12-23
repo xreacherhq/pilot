@@ -215,7 +215,7 @@ export const FREE_TOOLS: Tool[] = [
   },
   {
     name: "check_email",
-    description: "The pre-send check on a draft, without sending: unfilled placeholders, 'Hi name', more than 2 links, too long, spam phrases, unverified address. queue_emails runs it on every email anyway.",
+    description: "The pre-send check on a draft, without sending: unfilled placeholders, 'Hi name', more than 2 links, too long, spam phrases, AI-sounding lines, unverified address. queue_emails runs it on every email anyway.",
     schema: obj({ to: str(""), subject: str(""), body: str(""), step: num("1 for the first email.") }, ["body"]),
     run: async (a) => {
       const p = a.to ? get("SELECT email_status, status FROM people WHERE email = ?", String(a.to).toLowerCase()) : null;
@@ -225,12 +225,12 @@ export const FREE_TOOLS: Tool[] = [
   {
     name: "queue_emails",
     description:
-      "Queues a personal email sequence per lead and sends it from the user's mailboxes: inside each mailbox's daily cap, 2+ minutes apart, in the lead's working hours (Mon-Fri 8-17 in their timezone), follow-ups as replies in the same thread. A reply, bounce or opt-out stops that person's next emails. Every email passes the pre-send check; people whose emails fail are left out and listed with why. Only verified addresses (valid; catch_all with allow_catch_all). Write each person's steps yourself, fully personal (no placeholders).",
+      "Queues a personal email sequence per lead and sends it from the user's mailboxes: inside each mailbox's daily cap, 2+ minutes apart, in the lead's working hours (Mon-Fri 8-17 in their timezone), follow-ups as replies in the same thread. A reply, bounce or opt-out stops that person's next emails. Every email passes the pre-send check; people whose emails fail are left out and listed with why. Only verified addresses (valid; catch_all with allow_catch_all). Write each person's steps yourself, fully personal (no placeholders). Before queueing, fact-check every draft against the research you saved (site text, signals, notes, profile): cut or rewrite any claim about them you can't point to, and pass the facts each email rests on as facts_used. AI-sounding lines (\"hope this finds you well\", \"I came across your profile\", a \"quick question\" opener, em dashes) are refused like placeholders. An email edited after queueing is checked again before it goes out.",
     schema: obj(
       {
         sequences: {
           type: "array",
-          items: obj({ person_id: num("From list_leads."), email: str("Or their email."), steps: { type: "array", items: obj({ subject: str("Step 1's subject (later steps reply in the thread)."), body: str("Plain text."), wait_days: num("Days after the step before (default 3).") }, ["body"]) } }, ["steps"]),
+          items: obj({ person_id: num("From list_leads."), email: str("Or their email."), steps: { type: "array", items: obj({ subject: str("Step 1's subject (later steps reply in the thread)."), body: str("Plain text."), wait_days: num("Days after the step before (default 3)."), facts_used: { type: "array", description: "The facts about this person the email rests on, each with its source URL.", items: obj({ fact: str(""), source: str("URL.") }, ["fact"]) } }, ["body"]) } }, ["steps"]),
         },
         campaign: str("A name to group them (for outbox_status and cancel_emails)."),
         mailbox: str("Send from this mailbox (default: spread over all)."),
