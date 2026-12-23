@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "xreacher",
+  "description": "Xreacher Pilot: open-source AI SDR for outbound and lead gen.",
+  "owner": {
+    "name": "Xreacher",
+    "email": "support@xreacher.com",
+    "url": "https://xreacher.com"
+  },
+  "plugins": [
+    {
+      "name": "xreacher",
+      "source": "./",
+      "description": "Find leads, verify emails, send personal cold-email sequences, read replies and book calls. Outbound skills plus the free Pilot MCP server.",
+      "category": "sales",
+      "tags": ["outbound", "lead-generation", "cold-email", "ai-sdr", "mcp"]
+    }
+  ]
+}

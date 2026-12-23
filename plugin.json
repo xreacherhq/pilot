@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "xreacher",
+  "description": "Free, open-source AI SDR for B2B lead gen and cold outreach: find companies and decision makers, guess and verify emails, send personal email sequences, read replies and book calls. Outbound skills plus the Pilot MCP server. No account needed.",
+  "author": {
+    "name": "Xreacher",
+    "email": "support@xreacher.com",
+    "url": "https://xreacher.com"
+  },
+  "homepage": "https://github.com/xreacherhq/pilot#readme",
+  "repository": "https://github.com/xreacherhq/pilot",
+  "license": "MIT",
+  "keywords": [
+    "outbound",
+    "lead-generation",
+    "cold-email",
+    "ai-sdr",
+    "sales",
+    "prospecting",
+    "linkedin",
+    "mcp"
+  ]
+}

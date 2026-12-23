@@ -1,6 +1,6 @@
 ---
 name: contact-forms
-description: Reaching a company through the contact form on its own website (when there's no good email, or as a second touch): what to write, how to fill a form in the user's AliasMode browser, and what to avoid. Load before filling any contact form.
+description: Reaching a company through the contact form on its own website (when there's no good email, or as a second touch) - what to write, how to fill a form in the user's AliasMode browser, and what to avoid. Load before filling any contact form.
 ---
 
 # Contact-form outreach

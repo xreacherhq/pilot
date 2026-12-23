@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "xreacher",
+  "displayName": "Xreacher Pilot",
+  "description": "Free, open-source AI SDR for B2B lead gen and cold outreach: find companies and decision makers, guess and verify emails, send personal email sequences, read replies and book calls. Outbound skills plus the Pilot MCP server (npx -y xreacher mcp). No account needed.",
+  "author": {
+    "name": "Xreacher",
+    "email": "support@xreacher.com",
+    "url": "https://xreacher.com"
+  },
+  "homepage": "https://github.com/xreacherhq/pilot#readme",
+  "repository": "https://github.com/xreacherhq/pilot",
+  "license": "MIT",
+  "keywords": [
+    "outbound",
+    "lead-generation",
+    "cold-email",
+    "ai-sdr",
+    "sales",
+    "prospecting",
+    "linkedin",
+    "mcp"
+  ],
+  "mcpServers": {
+    "xreacher": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "xreacher",
+        "mcp"
+      ]
+    }
+  },
+  "commands": {
+    "outbound-kickoff": {
+      "description": "Start outbound with Xreacher Pilot: learn your offer, find first leads, draft a sequence",
+      "argumentHint": "[your website or offer]",
+      "content": "Start an outbound campaign with the Xreacher Pilot MCP tools. The user gave: $ARGUMENTS\n\n1. Call setup_status and tell the user in one line what is ready and what is missing.\n2. If there is no saved offer, call save_offer with the website or offer above (ask for it if empty).\n3. Find 10 good-fit companies with find_companies, research the best ones with research_company, then find decision makers with find_people.\n4. Guess and verify their emails (guess_email, verify_email) and save them with save_leads.\n5. Draft a short personal email sequence for each lead and show it. Only call queue_emails after the user says yes and a mailbox is connected (add_mailbox).\n\nRead the matching skill (read_skill: lead-sourcing, copywriting, follow-ups, email-sending-rules) before advising. Never invent leads or emails."
+    }
+  },
+  "experimental": {
+    "themes": []
+  },
+  "icon": "./assets/icon.png",
+  "privacyPolicyUrl": "https://xreacher.com/rules/privacy-policy/",
+  "termsOfServiceUrl": "https://xreacher.com/rules/terms-of-service/",
+  "supportUrl": "https://github.com/xreacherhq/pilot/issues"
+}
