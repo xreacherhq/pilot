@@ -1,6 +1,6 @@
 {
   "name": "xreacher",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "mcpName": "io.github.xreacherhq/pilot",
   "description": "Open-source AI SDR agent for B2B lead generation and cold outreach on X, LinkedIn, email and Telegram. Claude Code for outbound, in your terminal. Not affiliated with Anthropic.",
   "license": "MIT",

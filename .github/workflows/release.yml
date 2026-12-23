@@ -2,7 +2,7 @@ name: release
 # Push a tag vX.Y.Z (the same version as package.json) and this publishes it to npm as
 # `xreacher` and makes a GitHub Release with notes. npm sign-in: npm's trusted publishing
 # (npmjs.com > xreacher > Settings > Trusted publisher: GitHub Actions, xreacherhq/pilot,
-# release.yml), or an NPM_TOKEN secret on the repo.
+# release.yml), or an NPM_TOKEN secret on the repo. It also lists the version on the MCP Registry.
 on:
   push:
     tags: ["v*"]
@@ -32,6 +32,15 @@ jobs:
       - run: npm publish --provenance --access public --ignore-scripts
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # The official MCP Registry (registry.modelcontextprotocol.io): signed in as this repo, by GitHub.
+      - name: MCP Registry
+        run: |
+          v=$(node -p "require('./package.json').version")
+          node -e 'const f="server.json",s=JSON.parse(require("fs").readFileSync(f));s.version=s.packages[0].version=process.argv[1];require("fs").writeFileSync(f,JSON.stringify(s,null,2))' "$v"
+          curl -sL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+          ./mcp-publisher wait-for-npm server.json   # npm takes a few minutes to show a new version
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish server.json
       - run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}
