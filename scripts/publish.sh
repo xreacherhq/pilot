@@ -1,5 +1,7 @@
 #!/bin/sh
-# Release to npm as `xreacher` and tag it on github.com/xreacherhq/pilot.
+# Release to npm as `xreacher` and tag it on github.com/xreacherhq/pilot, from this computer.
+# The usual way is CI: bump the version in package.json, push, then `git tag vX.Y.Z && git push
+# origin vX.Y.Z` (.github/workflows/release.yml publishes it and makes the GitHub Release).
 # Run in a real terminal (not piped), on a clone whose main is GitHub's main, so npm can ask
 # for your 2FA in the browser:
 #   sh scripts/publish.sh
