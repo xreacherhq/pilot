@@ -1,6 +1,6 @@
 {
   "name": "xreacher",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Free, open-source AI SDR for B2B lead gen and cold outreach: find companies and decision makers, guess and verify emails, send personal email sequences, read replies and book calls. Outbound skills plus the Pilot MCP server. No account needed.",
   "mcpServers": {
     "xreacher": {
