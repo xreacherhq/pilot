@@ -1,6 +1,6 @@
 ---
 name: first-leads
-description: From one website to about 25 real, sourced leads with a fit reason, an email confidence label and 3 draft openers, saved and exported as a CSV, with the free tools only. Load for `xr try <site>` or "find my first leads".
+description: From one website to about 25 real, sourced leads with a fit reason, an email confidence label and 3 draft openers, saved and exported as a CSV, with the free tools (plus Google Maps when signed in). Load for `xr try <site>` or "find my first leads".
 ---
 
 # First leads from a website
@@ -9,8 +9,9 @@ Work through it without questions. Ask only if the site can't be read.
 
 1. **Read the site.** web_fetch the home page, then research_company on the domain (about, pricing, customers, careers).
 2. **ICP in 3 lines**: who buys (industry, size, region), who signs (title), the pain the site promises to fix. save_offer with the offer and these 3 lines. Show the 3 lines.
-3. **Companies.** Pick the sources that fit the ICP, free tools only:
-   - find_companies source yc (startups), source jobs (companies hiring a role the product helps with: a strong reason to write), source osm (local businesses; logged out only), source search (a precise description).
+3. **Companies.** Pick the sources that fit the ICP:
+   - find_companies source yc (startups), source jobs (companies hiring a role the product helps with: a strong reason to write), source search (a precise description).
+   - Local businesses: signed in (the xreacher_ tools are listed), use Google Maps through xreacher_data_api: op find "google maps businesses by category and city", describe the endpoint, then call it. It gives phone, site and rating, also for businesses with no website (reach those by phone or their Maps listing). Cost: 300 credits per $1 of the call, up to 30 credits a call; say the credits the answer reports. Logged out: find_companies source osm.
    - web_search for anything else (lists, directories, "alternatives to" pages).
    Skip the site's own domain and its competitors. Aim for about 25 companies.
 4. **Signals.** research_company on each: open roles, ads running, tech used, booking or contact form. Keep one real fact per company for the opener.

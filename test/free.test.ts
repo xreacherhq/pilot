@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,7 +14,7 @@ const { parseLinkedInTitle, parseXTitle, emailShapes, learnShape, saveLeads, lis
 const { signalsIn, emailsIn, socialsIn } = await import("../src/free/site.js");
 const { parseIcs, providerOf } = await import("../src/free/booking.js");
 const { stripQuoted } = await import("../src/free/mail.js");
-const { FREE_TOOLS, readSkill } = await import("../src/free/tools.js");
+const { FREE_TOOLS, readSkill, accountTools } = await import("../src/free/tools.js");
 
 beforeEach(() => {
   resetDb();
@@ -200,6 +200,27 @@ describe("the toolkit", () => {
   it("ships the new skills", () => {
     const list = readSkill(undefined);
     for (const s of ["cold-email-law", "contact-forms", "social-posts", "free-toolkit", "first-leads"]) expect(list).toContain(`${s}: `);
+  });
+  it("signed in, passes the cloud data sources through and calls them on /api/mcp", async () => {
+    const auth = join(process.env.XREACHER_DIR!, "auth.json");
+    writeFileSync(auth, JSON.stringify({ host: "https://xr.test", token: "xrk_test", email: "me@x.com" }));
+    try {
+      const calls: any[] = [];
+      const listed = ["data_api", "company_insights", "check_list_leads", "find_people", "delete_campaign"].map((name) => ({ name, description: name, inputSchema: { type: "object" } }));
+      const f = (async (url: string, init: any) => {
+        const body = JSON.parse(init.body);
+        calls.push({ url, body });
+        const result = body.method === "tools/list" ? { tools: listed } : { content: [{ type: "text", text: '{"ok":true,"credits":3}' }] };
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { headers: { "content-type": "application/json" } });
+      }) as typeof fetch;
+      const tools = await accountTools(f);
+      expect(tools.map((t) => t.name)).toEqual(["xreacher_data_api", "xreacher_company_insights", "xreacher_check_list_leads", "xreacher_find_people"]);
+      const out = await tools[0].run({ op: "find", q: "google maps businesses by category and city" });
+      expect(out).toContain("credits");
+      expect(calls[1]).toMatchObject({ url: "https://xr.test/api/mcp", body: { method: "tools/call", params: { name: "data_api", arguments: { op: "find" } } } });
+    } finally {
+      rmSync(auth, { force: true });
+    }
   });
 });
 

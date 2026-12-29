@@ -312,12 +312,17 @@ export const FREE_TOOLS: Tool[] = [
 ];
 
 /** Xreacher's own tools a signed-in free account reaches (the rest of Xreacher's tools are in its app). */
-export const ACCOUNT_PROXY = ["search_lead_database", "search_linkedin_lead_database", "search_telegram_lead_database", "save_lead_database_list", "save_linkedin_lead_database_list", "find_people", "enrich_lead", "get_credits"];
+/**
+ * The Xreacher tools a signed-in xr mcp gets, with the names /api/mcp serves them under. data_api is the data
+ * network (Google Maps businesses, funding rounds, job posts...), company_insights finds companies by the tech they
+ * use, check_list_leads reads a cloud lead list against the target. search_x_posts shows up once /api/mcp serves it.
+ */
+export const ACCOUNT_PROXY = ["search_lead_database", "search_linkedin_lead_database", "search_telegram_lead_database", "save_lead_database_list", "save_linkedin_lead_database_list", "find_people", "enrich_lead", "get_credits", "data_api", "company_insights", "check_list_leads", "search_x_posts"];
 
 /** Account tools with their real schemas when signed in; one stub that says how to sign in otherwise. */
 export const ACCOUNT_STUB: Tool = {
   name: "xreacher_lead_database",
-  description: "Xreacher's lead databases (1.9B+ people on X, LinkedIn and Telegram, with work emails) and email checks. Needs a free Xreacher account (500 leads + 500 email checks a month).",
+  description: "Xreacher's lead databases (1.9B+ people on X, LinkedIn and Telegram, with work emails), email checks, Google Maps businesses (phone, site, rating, also ones with no website), funding rounds and companies by the tech they use. Needs a free Xreacher account (500 leads + 500 email checks a month).",
   schema: obj({}),
   run: async () => NEEDS_ACCOUNT,
 };

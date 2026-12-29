@@ -6,7 +6,7 @@ args: rival
 channels: email
 needs: free
 ---
-1. Run find_mentions with "{{rival}} alternative", "switching from {{rival}}", "{{rival}} cancelled", "{{rival}} support" (days 30). Also web_search for public reviews of {{rival}} that name the reviewer and their company. Read review pages with web_fetch, or the browser when web_fetch gets nothing.
+1. Signed in with xreacher_search_x_posts listed: search live X posts for the same phrases (for example `"{{rival}} alternative" -filter:replies lang:en`, sort latest). Cost: 1 search from the account's daily X search cap per call. Otherwise, and for the other sites, run find_mentions with "{{rival}} alternative", "switching from {{rival}}", "{{rival}} cancelled", "{{rival}} support" (days 30). Also web_search for public reviews of {{rival}} that name the reviewer and their company. Read review pages with web_fetch, or the browser when web_fetch gets nothing.
 2. Dedupe: skip post URLs and people already in the list.
 3. Keep only real users of {{rival}} who fit the saved offer and ICP, and whose complaint is something the offer solves. Write one line why. Drop {{rival}}'s staff, other vendors and affiliates.
 4. Find who they are from their profile, site or the company they name. find_people, guess_email, verify_email. Skip anyone you can't identify for sure.

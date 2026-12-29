@@ -23,5 +23,7 @@ Belkins, "What are B2B Cold Email Response Rates? (2026 Study)", updated 2026-06
 - Is it clean? No competitors, no existing customers, no people already contacted (Xreacher's don't-contact-twice rules and blocklists help).
 
 ## Xreacher specifics
+- Signed in, xr mcp has the cloud sources as xreacher_ tools: data_api (Google Maps businesses with phone, site and rating, funding rounds, job posts, reviews; op find, then describe, then call), company_insights (companies by the tech they use, and their open jobs) and search_x_posts when listed (live X posts asking for what you sell). data_api costs 300 credits per $1 of the call (up to 30 credits a call); company_insights is often free, else the same rate; say the credits each answer reports. Logged out, use the free tools: find_companies (osm, jobs, yc, search), web_search, find_mentions.
+- check_list_leads reads a whole X or LinkedIn list in your Xreacher account against the target and sets the off-target leads aside (free, one undo).
 - Find emails costs 1 lead credit per email found; finding X accounts for a LinkedIn list costs 1 credit per person found.
 - Pilot can read a list to the end in the background and set aside the leads that don't fit (one undo).

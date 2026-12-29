@@ -2,7 +2,8 @@ import { readAuth } from "../cli/auth.js";
 
 /**
  * Signed in (`xr login`, free, no card), the free toolkit reaches Xreacher's own tools
- * through its MCP endpoint with the same key: the lead databases, email checks.
+ * through its MCP endpoint with the same key: the lead databases, email checks, the data network
+ * (Google Maps businesses, funding rounds) and company search by tech.
  */
 
 export const NEEDS_ACCOUNT = "This needs a free Xreacher account (no card): run `xr login` in a terminal, then try again.";
