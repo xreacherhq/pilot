@@ -177,7 +177,8 @@ export const FREE_TOOLS: Tool[] = [
     schema: obj({ email: str("The address.") }, ["email"]),
     run: async (a) => {
       const v = await verifyEmail(String(a.email).trim().toLowerCase());
-      run("UPDATE people SET email_status = ?, updated_at = datetime('now') WHERE email = ?", v.status, v.email);
+      // a "guess" (nothing could check it) never overwrites an earlier real check
+      run("UPDATE people SET email_status = ?, updated_at = datetime('now') WHERE email = ? AND (? != 'guess' OR email_status IS NULL)", v.status, v.email, v.status);
       return v;
     },
   },
@@ -189,7 +190,7 @@ export const FREE_TOOLS: Tool[] = [
   },
   {
     name: "list_leads",
-    description: "The lead list, newest first, with each company's signals. Filters: list, status, email_status, domain, search.",
+    description: "The lead list, newest first, with each company's signals and the saved facts (person + company, with source_url and seen_at) that emails may cite. Filters: list, status, email_status, domain, search.",
     schema: obj({ list: str(""), status: str(""), email_status: str(""), domain: str(""), search: str(""), limit: num("Default 100.") }),
     run: async (a) => listLeads(a ?? {}),
   },

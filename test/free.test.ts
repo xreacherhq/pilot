@@ -254,6 +254,12 @@ describe("facts on leads", () => {
     expect(lead.facts[1].kind).toBe("ads");
   });
 
+  it("stores an unreadable seen_at as today, so it can't sort ahead of real dates", () => {
+    saveLeads([{ name: "Jane", email: "jane@acme.com", facts: [{ fact: "Wrote about cold email", seen_at: "last week" }, { fact: "Posted on LinkedIn", seen_at: "2026-12-20T10:00:00Z" }] }]);
+    const [lead] = listLeads({});
+    expect(lead.facts.map((f: any) => f.seen_at).sort()).toEqual(["2026-12-20", new Date().toISOString().slice(0, 10)].sort());
+  });
+
   it("research_company returns its signals as dated facts with the page URL and saves them", async () => {
     const html = `<title>Acme</title><meta name="description" content="Roofing in Austin"><script src="https://connect.facebook.net/en_US/fbevents.js"></script>`;
     const f = (async (url: string) => new Response(String(url).startsWith("https://acme.com") ? html : "", { status: 200, headers: { "content-type": "text/html" } })) as any;

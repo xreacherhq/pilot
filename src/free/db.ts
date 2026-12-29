@@ -117,6 +117,12 @@ export type Fact = { fact: string; source_url: string | null; seen_at: string; k
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
+// Any date the agent passes, as YYYY-MM-DD (dates compare as text); unreadable or missing = today.
+const isoDay = (d: unknown) => {
+  const t = Date.parse(String(d ?? ""));
+  return Number.isNaN(t) ? today() : new Date(t).toISOString().slice(0, 10);
+};
+
 /** Adds facts to a person (by id) or a company (by domain); the same fact seen again keeps its newest date. Newest 30 kept. */
 export function addFacts(table: "people" | "companies", key: string | number, facts: Partial<Fact>[]): void {
   const keyCol = table === "people" ? "id" : "domain";
@@ -126,7 +132,7 @@ export function addFacts(table: "people" | "companies", key: string | number, fa
   for (const f of facts) {
     const text = String(f.fact ?? "").trim().slice(0, 300);
     if (!text) continue;
-    const next: Fact = { fact: text, source_url: f.source_url || null, seen_at: String(f.seen_at || today()).slice(0, 10), kind: f.kind || "note" };
+    const next: Fact = { fact: text, source_url: f.source_url || null, seen_at: isoDay(f.seen_at), kind: f.kind || "note" };
     const old = byText.get(text.toLowerCase());
     const newer = !old || next.seen_at >= old.seen_at ? next : old;
     byText.set(text.toLowerCase(), { ...newer, source_url: newer.source_url ?? next.source_url ?? old?.source_url ?? null });
