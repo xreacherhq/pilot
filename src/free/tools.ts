@@ -5,12 +5,12 @@ import { fileURLToPath } from "node:url";
 import { browser, type BrowserArgs } from "../browser/driver.js";
 import { callXreacher, NEEDS_ACCOUNT, signedIn } from "./account.js";
 import { bookCall, freeTimes } from "./booking.js";
-import { all, get, getKey, run, setKey } from "./db.js";
+import { addFacts, all, get, getKey, run, setKey } from "./db.js";
 import { addMailbox, connectMicrosoft, mailboxes, updateMailbox } from "./mail.js";
 import { findMentions } from "./mentions.js";
 import { answerReply, cancelEmails, checkReplies, listReplies, outboxStatus, preSendCheck, queueSequences } from "./outbox.js";
 import { fillPlay, findPlay, playList, playUsage } from "./plays.js";
-import { exportLeads, findPeople, guessEmail, listLeads, saveLeads, verifyEmail } from "./people.js";
+import { exportLeads, findPeople, guessEmail, listLeads, saveLeads, sourceFacts, verifyEmail } from "./people.js";
 import { researchCompany } from "./site.js";
 import { findCompanies } from "./sources.js";
 import { webFetch, webSearch } from "./web.js";
@@ -146,12 +146,16 @@ export const FREE_TOOLS: Tool[] = [
       },
       ["source"],
     ),
-    run: (a) => findCompanies(a),
+    run: async (a) => {
+      const r = await findCompanies(a);
+      for (const c of r.companies) if (c.domain) addFacts("companies", c.domain, sourceFacts(c)); // where each one was found, as dated facts
+      return r;
+    },
   },
   {
     name: "research_company",
     description:
-      "Reads a company's own website (home + about/team/contact/careers pages, no model): name, description, emails and phones on the site, social profiles (incl. LinkedIn/X profiles of people), and buying signals: tech used, online booking or not, Meta pixel / Google Ads tag (they pay for ads), contact form, open roles from their job board, copyright year (site freshness). Returns the people pages' text: pick out names and titles, then save_leads.",
+      "Reads a company's own website (home + about/team/contact/careers pages, no model): name, description, emails and phones on the site, social profiles (incl. LinkedIn/X profiles of people), and buying signals: tech used, online booking or not, Meta pixel / Google Ads tag (they pay for ads), contact form, open roles from their job board, copyright year (site freshness). Each signal also comes back as a fact with the page URL and today's date, saved on the company for emails to cite. Returns the people pages' text: pick out names and titles, then save_leads.",
     schema: obj({ domain: str("Domain or website URL.") }, ["domain"]),
     run: (a) => researchCompany(String(a.domain)),
   },
@@ -163,13 +167,13 @@ export const FREE_TOOLS: Tool[] = [
   },
   {
     name: "guess_email",
-    description: "Likely work emails for a person at a domain (pattern learned from addresses on the company's site), and whether the domain takes mail at all. Guesses are never sent to: verify_email first.",
+    description: "Likely work emails for a person at a domain, best first: an address on the company's site that fits the name (evidence on_site), then the shape the site's addresses use (site_pattern), then common shapes (common_shape); and whether the domain takes mail at all. All are labelled guess until verify_email says otherwise: never present a guess as checked.",
     schema: obj({ name: str("Full name."), domain: str("Company domain.") }, ["name", "domain"]),
     run: (a) => guessEmail(String(a.name), String(a.domain)),
   },
   {
     name: "verify_email",
-    description: "Checks whether an address exists: with a Reoon/ZeroBounce key, else through the free Xreacher account. valid = safe to send; catch_all = the domain accepts everything (about half bounce); invalid = never send. Saves the result on the lead when it's in the list.",
+    description: "Checks whether an address exists, the best way available: the user's Reoon/ZeroBounce key, else the free Xreacher account (500 checks a month), else the domain's mail server directly when this computer's port 25 is open (often blocked at home), else MX only. Labels: valid = safe to send; catch_all = the domain accepts everything (about half bounce; remembered per domain, so check one address per domain first); risky = the checker couldn't tell; guess = not checked at all (say so); invalid = never send. Saves the label on the lead when it's in the list.",
     schema: obj({ email: str("The address.") }, ["email"]),
     run: async (a) => {
       const v = await verifyEmail(String(a.email).trim().toLowerCase());
@@ -179,7 +183,7 @@ export const FREE_TOOLS: Tool[] = [
   },
   {
     name: "save_leads",
-    description: "Adds people to the lead list on this computer, or updates them (matched by email, LinkedIn URL, or name + domain). Fields: name, title, domain, email, email_status (valid/catch_all/invalid/guess/unknown), linkedin, x, timezone (IANA, from where they are: sending follows their working hours), status (new/contacted/replied/opted_out/bounced/booked/do_not_contact), source, notes.",
+    description: "Adds people to the lead list on this computer, or updates them (matched by email, LinkedIn URL, or name + domain). Fields: name, title, domain, email, email_status (valid/catch_all/risky/invalid/guess), linkedin, x, timezone (IANA, from where they are: sending follows their working hours), status (new/contacted/replied/opted_out/bounced/booked/do_not_contact), source, notes, facts (what you found about this person, each { fact, source_url, seen_at (YYYY-MM-DD, default today), kind like post/news/funding/hiring/note }: emails may only cite saved facts).",
     schema: obj({ people: { type: "array", items: { type: "object", additionalProperties: true } }, list: str("A list name to file them under.") }, ["people"]),
     run: async (a) => saveLeads(a.people ?? [], a.list),
   },
@@ -191,7 +195,7 @@ export const FREE_TOOLS: Tool[] = [
   },
   {
     name: "export_leads",
-    description: "Writes the leads (same filters as list_leads) to a CSV file: for any sequencer, a CRM, or Xreacher's CSV import (to DM them on X, LinkedIn or Telegram). format 'sequencer': email, first_name, last_name, company, website, title, linkedin, fit_reason (the notes), source, email_confidence: Instantly, Smartlead and HeyReach import it as it is.",
+    description: "Writes the leads (same filters as list_leads) to a CSV file: for any sequencer, a CRM, or Xreacher's CSV import (to DM them on X, LinkedIn or Telegram). format 'sequencer': email, first_name, last_name, company, website, title, linkedin, fit_reason (the notes), source, email_confidence (valid/catch_all/risky/guess), signal_1, signal_url, signal_date (the lead's best saved fact, where and when it was seen): Instantly, Smartlead and HeyReach import it as it is.",
     schema: obj({ path: str("File path, e.g. leads.csv."), list: str(""), status: str(""), email_status: str(""), format: { type: "string", enum: ["full", "sequencer"] } }, ["path"]),
     run: async (a) => exportLeads(String(a.path), a),
   },
@@ -225,12 +229,12 @@ export const FREE_TOOLS: Tool[] = [
   {
     name: "queue_emails",
     description:
-      "Queues a personal email sequence per lead and sends it from the user's mailboxes: inside each mailbox's daily cap, 2+ minutes apart, in the lead's working hours (Mon-Fri 8-17 in their timezone), follow-ups as replies in the same thread. A reply, bounce or opt-out stops that person's next emails. Every email passes the pre-send check; people whose emails fail are left out and listed with why. Only verified addresses (valid; catch_all with allow_catch_all). Write each person's steps yourself, fully personal (no placeholders). Before queueing, fact-check every draft against the research you saved (site text, signals, notes, profile): cut or rewrite any claim about them you can't point to, and pass the facts each email rests on as facts_used. AI-sounding lines (\"hope this finds you well\", \"I came across your profile\", a \"quick question\" opener, em dashes) are refused like placeholders. An email edited after queueing is checked again before it goes out.",
+      "Queues a personal email sequence per lead and sends it from the user's mailboxes: inside each mailbox's daily cap, 2+ minutes apart, in the lead's working hours (Mon-Fri 8-17 in their timezone), follow-ups as replies in the same thread. A reply, bounce or opt-out stops that person's next emails. Every email passes the pre-send check; people whose emails fail are left out and listed with why. Only verified addresses (valid; catch_all with allow_catch_all). Write each person's steps yourself, fully personal (no placeholders). Before queueing, fact-check every draft against the research you saved (site text, signals, notes, profile): cut or rewrite any claim about them you can't point to, and pass the facts each email rests on as facts_used: each must match a fact saved on the lead or its company (same text or URL; save_leads facts to add one), and a timing claim (\"just raised\", \"you're hiring\", \"your recent post\") needs one seen in the last 30 days. With no fact, write an honest generic line instead of inventing one. AI-sounding lines (\"hope this finds you well\", \"I came across your profile\", a \"quick question\" opener, em dashes) are refused like placeholders. An email edited after queueing is checked again before it goes out.",
     schema: obj(
       {
         sequences: {
           type: "array",
-          items: obj({ person_id: num("From list_leads."), email: str("Or their email."), steps: { type: "array", items: obj({ subject: str("Step 1's subject (later steps reply in the thread)."), body: str("Plain text."), wait_days: num("Days after the step before (default 3)."), facts_used: { type: "array", description: "The facts about this person the email rests on, each with its source URL.", items: obj({ fact: str(""), source: str("URL.") }, ["fact"]) } }, ["body"]) } }, ["steps"]),
+          items: obj({ person_id: num("From list_leads."), email: str("Or their email."), steps: { type: "array", items: obj({ subject: str("Step 1's subject (later steps reply in the thread)."), body: str("Plain text."), wait_days: num("Days after the step before (default 3)."), facts_used: { type: "array", description: "The saved facts (list_leads facts) the email rests on, each with its source URL.", items: obj({ fact: str(""), source: str("URL.") }, ["fact"]) } }, ["body"]) } }, ["steps"]),
         },
         campaign: str("A name to group them (for outbox_status and cancel_emails)."),
         mailbox: str("Send from this mailbox (default: spread over all)."),

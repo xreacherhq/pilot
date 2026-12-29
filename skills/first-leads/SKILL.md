@@ -13,12 +13,12 @@ Work through it without questions. Ask only if the site can't be read.
    - find_companies source yc (startups), source jobs (companies hiring a role the product helps with: a strong reason to write), source osm (local businesses; logged out only), source search (a precise description).
    - web_search for anything else (lists, directories, "alternatives to" pages).
    Skip the site's own domain and its competitors. Aim for about 25 companies.
-4. **Signals.** research_company on each: open roles, ads running, tech used, booking or contact form. Keep one real fact per company for the opener.
+4. **Signals.** research_company on each: open roles, ads running, tech used, booking or contact form. Keep one real fact per company for the opener: its signals come back as facts with the page URL and date.
 5. **People.** The team page from research_company, else find_people. One decision maker per company (the founder or owner in small ones, the head of the function in bigger ones).
-6. **Emails.** guess_email, then verify_email on the first guess. Label each lead: valid (verify_email said valid), risky (catch_all, risky or unknown), guess (not checked: no checker or it failed). Never present a guess as checked.
-7. **Save.** save_leads with list = the site's domain. Per lead: name, title, domain, email, email_status, linkedin, source = the URL where you found them, notes = a one-line fit reason.
+6. **Emails.** guess_email (an address on the site beats the site's pattern beats common shapes), then verify_email on the first guess. Use the label verify_email gives: valid, catch_all, risky, or guess (not checked: no checker reached it). Never present a guess as checked.
+7. **Save.** save_leads with list = the site's domain. Per lead: name, title, domain, email, email_status, linkedin, source = the URL where you found them, notes = a one-line fit reason, facts = anything else true you found about them ({ fact, source_url, seen_at }).
 8. **Show the leads** as a short table: name, title, company, email + label, fit reason, source URL.
-9. **3 draft openers**, for 3 of the leads: under 60 words, the first line uses a real fact from that lead's site (name the fact), one clear ask, no placeholders.
+9. **3 draft openers**, for 3 of the leads: under 60 words, the first line uses a saved fact (name it and its URL), one clear ask, no placeholders. "Just raised", "you're hiring" or "your recent post" only with a fact seen in the last 30 days. No fact: an honest generic line, never an invented one.
 10. **Export.** export_leads with format "sequencer", list = the domain, path = `<domain>-leads.csv`. Say the path: it imports straight into Instantly, Smartlead or HeyReach.
 
 Never invent a lead, a fact or an email. Fewer real leads beat 25 made-up ones: say how many you found and where they came from.

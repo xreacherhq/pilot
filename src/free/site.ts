@@ -1,4 +1,4 @@
-import { get, json, run } from "./db.js";
+import { addFacts, type Fact, get, json, run, today } from "./db.js";
 import { type Fetch, getJson, getText, hostOf, pageText } from "./web.js";
 
 /**
@@ -124,6 +124,8 @@ export type Research = {
   socials: Record<string, string[]>;
   signals: Signals;
   pages: { url: string; kind: string; text: string }[];
+  /** The signals as dated facts with the page they came from (also saved on the company). */
+  facts: Fact[];
 };
 
 /** Reads the home page and up to `maxPages` of its about/team/contact/careers pages. */
@@ -178,8 +180,21 @@ export async function researchCompany(input: string, f: Fetch = fetch, maxPages 
     socials: socialsIn(allLinks),
     signals,
     pages,
+    facts: [],
   };
+  // The signals as facts an email can cite: what, the page it was seen on, today's date.
+  const seen = today();
+  const fact = (text: string, kind: string, url = home.url) => r.facts.push({ fact: text, source_url: url, seen_at: seen, kind });
+  if (r.description) fact(`About: ${r.description}`, "about");
+  if (typeof signals.open_roles === "number") fact(`${signals.open_roles} open roles on their job board${Array.isArray(signals.role_titles) && signals.role_titles.length ? `: ${signals.role_titles.slice(0, 5).join(", ")}` : ""}`, "hiring", `https://${signals.ats}`);
+  else if (signals.careers_page) fact("Has a careers page", "hiring", pages.find((p) => p.kind === "careers")?.url);
+  if (Array.isArray(signals.tech) && signals.tech.length) fact(`Their site uses ${signals.tech.join(", ")}`, "tech");
+  if (signals.meta_pixel) fact("Runs the Meta pixel on their site (they pay for ads)", "ads");
+  if (signals.google_ads_tag) fact("Has a Google Ads tag on their site (they pay for ads)", "ads");
+  fact(signals.online_booking ? `Takes bookings online (${signals.booking_tool})` : "No online booking on their site", "booking");
+  if (typeof signals.copyright_year === "number") fact(`Copyright year on the site: ${signals.copyright_year}`, "site");
   saveCompany({ domain, name: r.name, website: `https://${domain}`, emails: r.emails, socials: r.socials, signals, phone: r.phones[0] });
+  addFacts("companies", domain, r.facts);
   return r;
 }
 
