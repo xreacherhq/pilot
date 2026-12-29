@@ -44,6 +44,7 @@
     "prepublishOnly": "npm test && npm run secrets"
   },
   "dependencies": {
+    "@aliasmode/anyfetch": "0.8.6",
     "@earendil-works/pi-ai": "1.6.0",
     "@earendil-works/pi-coding-agent": "1.6.0",
     "@earendil-works/pi-tui": "1.6.0",

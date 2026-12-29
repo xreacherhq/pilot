@@ -1,7 +1,14 @@
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+
 import { callXreacher, signedIn } from "./account.js";
 import { getKey } from "./db.js";
 
-/** Web search and page reading for the free toolkit (from this computer, no account). */
+/**
+ * Web search and page reading for the free toolkit (from this computer, no account).
+ * Most of it goes through anyfetch (npm @aliasmode/anyfetch): a small program that sends
+ * the requests a real browser sends, so search engines and sites that refuse bots still answer.
+ */
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
@@ -52,8 +59,51 @@ export function parseDdg(html: string): Result[] {
 }
 
 /**
- * Search the web: Brave or Serper with a key (set_key), else DuckDuckGo's free HTML page.
- * Operators like site: and quotes work on all three.
+ * The anyfetch program from the npm package for this computer's platform, or "" when there
+ * is none (an unsupported platform, or an install without optional packages).
+ * ANYFETCH_BIN overrides it; ANYFETCH_BIN=off turns anyfetch off.
+ */
+export function anyfetchBin(): string {
+  const env = process.env.ANYFETCH_BIN;
+  if (env) return env === "off" ? "" : env;
+  try {
+    // The platform package is anyfetch's own optional dependency: resolve it from there.
+    const main = createRequire(import.meta.url).resolve("@aliasmode/anyfetch/package.json");
+    return createRequire(main).resolve(`@aliasmode/anyfetch-${process.platform}-${process.arch}/anyfetch${process.platform === "win32" ? ".exe" : ""}`);
+  } catch {
+    return "";
+  }
+}
+
+/** Runs anyfetch and gives its JSON; rejects when it is missing, fails or answers with an error. */
+export function anyfetch(args: string[], timeoutMs = 30_000): Promise<any> {
+  const bin = anyfetchBin();
+  if (!bin) return Promise.reject(new Error("anyfetch is not available on this platform"));
+  return new Promise((resolve, reject) => {
+    let out = "";
+    const child = spawn(bin, args, { stdio: ["ignore", "pipe", "ignore"], timeout: timeoutMs, windowsHide: true });
+    child.stdout?.on("data", (c) => (out += c));
+    child.on("error", reject);
+    child.on("close", () => {
+      // Anyfetch prints its JSON (or a JSON error) on stdout, and exits non-zero on an error.
+      try {
+        const j = JSON.parse(out);
+        if (j?.error) return reject(new Error(j.error.message || j.error.code || "anyfetch error"));
+        resolve(j);
+      } catch {
+        reject(new Error("anyfetch gave no answer"));
+      }
+    });
+  });
+}
+
+export const SEARCH_BLOCKED =
+  "Web search is blocked from this computer's IP address right now: the search engines refused it. This is not an empty market, the results are there. To fix it: run `xr login` (a free Xreacher account; searches then go through Xreacher), or set_key serper_api_key (serper.dev, 2,500 free searches, no card), or use your AI app's own web search and pass the links on. Or wait a few minutes, or try another network.";
+
+/**
+ * Search the web, the first that works: the user's Brave or Serper key, Xreacher's search
+ * when signed in, anyfetch (Yahoo + DuckDuckGo, no key), then DuckDuckGo's HTML page directly.
+ * Operators like site: and quotes work on all of them.
  */
 export async function webSearch(query: string, count = 10, f: Fetch = fetch): Promise<Result[]> {
   const n = Math.max(1, Math.min(20, count));
@@ -82,6 +132,17 @@ export async function webSearch(query: string, count = 10, f: Fetch = fetch): Pr
       // fall back to searching from this computer
     }
   }
+  // anyfetch from this computer. An empty list is checked against DuckDuckGo before it counts.
+  let empty = false;
+  try {
+    // "--": a query that starts with "-" (like -jobs) is the query, not an option.
+    const j = await anyfetch(["search", "--", query], 20_000);
+    const results: Result[] = (j?.results ?? []).filter((r: any) => r?.url).map((r: any) => ({ title: r.title || "", url: r.url, snippet: r.snippet || "" }));
+    if (results.length) return results.slice(0, n);
+    empty = true;
+  } catch {
+    // missing or refused: DuckDuckGo directly
+  }
   for (const page of [
     () => f("https://html.duckduckgo.com/html/", { method: "POST", signal: AbortSignal.timeout(15_000), headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded" }, body: `q=${encodeURIComponent(query)}` }),
     () => f(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`, { signal: AbortSignal.timeout(15_000), headers: { "User-Agent": UA } }),
@@ -95,7 +156,8 @@ export async function webSearch(query: string, count = 10, f: Fetch = fetch): Pr
       // next
     }
   }
-  throw new Error("Web search is being limited from this computer right now. Options: run `xr login` (free account: searches go through Xreacher), or add a free search key with set_key brave_api_key (api.search.brave.com) or serper_api_key (serper.dev, 2,500 free). Or wait a few minutes.");
+  if (empty) return [];
+  throw new Error(SEARCH_BLOCKED);
 }
 
 /** DuckDuckGo Lite's table of results. */
@@ -144,8 +206,15 @@ export function pageText(body: string, contentType: string): string {
     .slice(0, MAX_CHARS);
 }
 
+/** A page as text: anyfetch first (pages that refuse bots, PDFs, Markdown out), a plain fetch when it can't. */
 export async function webFetch(url: string, fetchImpl: typeof fetch = fetch): Promise<string> {
   if (!/^https?:\/\//i.test(url)) throw new Error("Only http(s) links can be fetched.");
+  try {
+    const j = await anyfetch(["fetch", url, "--max-chars", String(MAX_CHARS)]);
+    if (j?.content) return j.title && !String(j.content).startsWith(`# ${j.title}`) ? `# ${j.title}\n\n${j.content}` : String(j.content);
+  } catch {
+    // missing, refused or a bot check: try a plain fetch
+  }
   const res = await fetchImpl(url, {
     redirect: "follow",
     signal: AbortSignal.timeout(20_000),
@@ -154,4 +223,3 @@ export async function webFetch(url: string, fetchImpl: typeof fetch = fetch): Pr
   const text = pageText(await res.text(), res.headers.get("content-type") || "");
   return res.ok ? text : `HTTP ${res.status}\n${text}`;
 }
-
