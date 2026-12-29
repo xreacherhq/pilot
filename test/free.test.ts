@@ -11,7 +11,9 @@ const { resetDb, run, get } = await import("../src/free/db.js");
 const { preSendCheck, nextWindow, queueSequences, sendDue, recordIncoming, outboxStatus, textHash } = await import("../src/free/outbox.js");
 const { parseDdg } = await import("../src/free/web.js");
 const { parseLinkedInTitle, parseXTitle, emailShapes, learnShape, saveLeads, listLeads, exportLeads } = await import("../src/free/people.js");
-const { signalsIn, emailsIn, socialsIn } = await import("../src/free/site.js");
+const { signalsIn, emailsIn, socialsIn, techIn } = await import("../src/free/site.js");
+const { findCompanies, isListPage, companiesInList } = await import("../src/free/sources.js");
+const { PLATFORMS } = await import("../src/free/web.js");
 const { parseIcs, providerOf } = await import("../src/free/booking.js");
 const { stripQuoted } = await import("../src/free/mail.js");
 const { FREE_TOOLS, readSkill, accountTools } = await import("../src/free/tools.js");
@@ -73,7 +75,7 @@ describe("search and parsing", () => {
       <form><input type="email" name="email"><textarea></textarea></form> mail: sales@acme.com logo@2x.png © 2019 Acme`;
     const links = ["https://calendly.com/acme/demo", "https://boards.greenhouse.io/acme", "https://www.linkedin.com/company/acme/", "https://x.com/acmehq"];
     const s = signalsIn(html, links);
-    expect(s.tech).toContain("Shopify");
+    expect(s.tech_uses).toContain("Shopify");
     expect(s).toMatchObject({ online_booking: true, booking_tool: "calendly.com", meta_pixel: true, google_ads_tag: true, contact_form: true, copyright_year: 2019 });
     expect(s.ats).toContain("greenhouse.io/acme");
     expect(emailsIn(html, "acme.com")).toEqual(["sales@acme.com"]);
@@ -251,5 +253,111 @@ describe("fact and slop check", () => {
     expect(get("SELECT status, error FROM outbox WHERE id = ?", jane.id)).toMatchObject({ status: "failed", error: expect.stringContaining("changed after the check") });
     const ann = get("SELECT status, checked_hash FROM outbox WHERE to_email = 'ann@b.com'");
     expect(ann).toEqual({ status: "sent", checked_hash: textHash("Hi", "Hi Ann, saw the launch last week.") });
+  });
+});
+
+describe("tech: uses vs mentions", () => {
+  it("counts a tool as used only from its scripts or tags, a name in the text is a mention", () => {
+    const html = `<script src="//js.hs-scripts.com/123.js"></script><div data-wf-site="abc"></div>
+      <script>!function(){var s=document.createElement("script");s.src="https://widget.intercom.io/widget/x"}()</script>
+      <p>Read our guide: the best Zendesk and Klaviyo alternatives. We love hubspot.</p><a href="https://www.zendesk.com">Zendesk</a>`;
+    expect(techIn(html)).toEqual({ uses: ["Webflow", "HubSpot", "Intercom"], mentions: ["Zendesk", "Klaviyo"] });
+    const s = signalsIn(html, []);
+    expect(s).toMatchObject({ tech_uses: ["Webflow", "HubSpot", "Intercom"], tech_mentions: ["Zendesk", "Klaviyo"] });
+    expect(s.tech).toBeUndefined();
+    expect(techIn("<p>We are a Salesforce partner and integrate with Marketo.</p>")).toEqual({ uses: [], mentions: ["Salesforce/Pardot", "Marketo"] });
+    expect(techIn("<p>Our crisp designs drift past every market segment.</p>").mentions).toEqual([]);
+  });
+});
+
+const ddg = (rs: { title: string; url: string }[]) =>
+  rs.map((r) => `<div class="result results_links web-result"><a class="result__a" href="${r.url}">${r.title}</a><a class="result__snippet" href="#">s</a></div>`).join("");
+
+/** A fake network: DuckDuckGo answers from `search(query)`, other pages from `pages`. */
+function fakeNet(search: (q: string) => { title: string; url: string }[], pages: Record<string, string> = {}, log: string[] = []) {
+  return (async (url: string, init?: any) => {
+    if (url.includes("duckduckgo.com")) {
+      const q = decodeURIComponent(String(init?.body ?? "").replace(/^q=/, ""));
+      log.push(q);
+      return new Response(ddg(search(q)), { status: 200, headers: { "content-type": "text/html" } });
+    }
+    log.push(url);
+    return pages[url] !== undefined ? new Response(pages[url], { status: 200, headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
+  }) as any;
+}
+
+describe("find_companies search", () => {
+  it("knows publishers and directories", () => {
+    for (const d of ["sifted.eu", "eu-startups.com", "builtin.com", "f6s.com", "tracxn.com", "bbc.co.uk", "linktr.ee", "m.facebook.com", "t.me"]) expect(PLATFORMS.test(d), d).toBe(true);
+    for (const d of ["acme.com", "stripe.com", "acme.io"]) expect(PLATFORMS.test(d), d).toBe(false);
+  });
+  it("tells list pages from company sites", () => {
+    expect(isListPage({ title: "Top 20 Fintech Startups in Berlin (2026)", url: "https://blog.example.com/x" })).toBe(true);
+    expect(isListPage({ title: "15 best roofing companies in Austin", url: "https://a.com/x" })).toBe(true);
+    expect(isListPage({ title: "Acme | Payments for SaaS", url: "https://acme.com/" })).toBe(false);
+  });
+  it("skips publishers, mines lists for the companies they link to, and doesn't save the list's site", async () => {
+    const list = `<a href="https://listblog.com/about">About</a><a href="https://www.linkedin.com/company/x">in</a>
+      <h2>1. Pay Co</h2><a href="https://payco.de/?ref=list">Pay Co</a><h2>2. Fin</h2><a href="https://www.finly.io">Visit website</a><a href="https://acme.com">Acme</a>`;
+    const f = fakeNet(
+      () => [
+        { title: "Acme - Payments", url: "https://acme.com/" },
+        { title: "Berlin fintech raises $10M", url: "https://sifted.eu/articles/x" },
+        { title: "Top 20 fintech startups in Berlin", url: "https://listblog.com/top-20-fintech" },
+      ],
+      { "https://listblog.com/top-20-fintech": list },
+    );
+    const r = await findCompanies({ source: "search", query: "fintech startups in Berlin", limit: 10 }, f);
+    expect(r.companies.map((c) => c.domain)).toEqual(["acme.com", "payco.de", "finly.io"]);
+    expect(r.companies[1]).toMatchObject({ name: "Pay Co", source: "search:https://listblog.com/top-20-fintech" });
+    expect(r.companies[2].name).toBe("Finly");
+    expect(get("SELECT COUNT(*) n FROM companies WHERE domain IN ('sifted.eu', 'listblog.com')").n).toBe(0);
+    expect(r.saved).toBe(3);
+  });
+  it("searches again past 20, leaving out the sites it already has", async () => {
+    const log: string[] = [];
+    const page = (n: number, from: number) => Array.from({ length: n }, (_, i) => ({ title: `Co ${from + i}`, url: `https://co${from + i}.com/` }));
+    const f = fakeNet((q) => (q.startsWith("top ") ? page(20, 20) : q.includes("-site:") ? page(5, 40) : page(20, 0)), {}, log);
+    const r = await findCompanies({ source: "search", query: "b2b saas", limit: 45 }, f);
+    expect(r.companies).toHaveLength(45);
+    expect(log[0]).toBe("b2b saas");
+    expect(log[1]).toBe("top b2b saas list");
+    expect(log[2]).toContain("b2b saas -site:co0.com");
+    const one: string[] = [];
+    expect((await findCompanies({ source: "search", query: "b2b saas" }, fakeNet(() => page(12, 0), {}, one))).companies).toHaveLength(12);
+    expect(one).toEqual(["b2b saas"]); // the usual 20 is one search
+  });
+});
+
+describe("find_companies osm", () => {
+  it("keeps phone-only and Facebook-page places under their OSM id, never facebook.com, and says what it found", async () => {
+    let query = "";
+    const f = (async (url: string, init?: any) => {
+      if (url.includes("nominatim")) return new Response(JSON.stringify([{ boundingbox: ["1", "2", "3", "4"], display_name: "Austin" }]));
+      query = decodeURIComponent(String(init.body));
+      return new Response(
+        JSON.stringify({
+          elements: [
+            { type: "node", id: 1, tags: { name: "Roof A", website: "https://www.roofa.com/", email: "hi@roofa.com" } },
+            { type: "node", id: 2, tags: { name: "Roof B", website: "https://facebook.com/roofb", phone: "+1 512 555 0100" } },
+            { type: "way", id: 3, tags: { name: "Roof C", phone: "+1 512 555 0101" } },
+            { type: "node", id: 4, tags: { name: "Roof D", website: "https://instagram.com/roofd" } },
+            { type: "node", id: 5, tags: { name: "", phone: "1" } },
+          ],
+        }),
+      );
+    }) as any;
+    const r = await findCompanies({ source: "osm", category: "roofer", area: "Austin" }, f);
+    expect(query).toContain('nwr["craft"="roofer"]["phone"]');
+    expect(r.companies.map((c) => c.domain)).toEqual(["roofa.com", "osm:node/2", "osm:way/3", "osm:node/4"]);
+    expect(r.saved).toBe(4);
+    expect(get("SELECT COUNT(*) n FROM companies WHERE domain LIKE '%facebook%' OR domain LIKE '%instagram%'").n).toBe(0);
+    const b = get("SELECT * FROM companies WHERE domain = 'osm:node/2'");
+    expect(b).toMatchObject({ name: "Roof B", phone: "+1 512 555 0100", website: null });
+    expect(JSON.parse(b.socials)).toEqual({ facebook: ["https://facebook.com/roofb"] });
+    expect(JSON.parse(b.signals)).toEqual({ no_website: true });
+    expect(r.coverage).toContain("4 found, 1 with their own website, 3 with only a phone or a social page");
+    expect(r.coverage).toContain("1 with an email");
+    expect(r.coverage).toContain("many businesses are missing");
   });
 });

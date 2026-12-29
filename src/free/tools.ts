@@ -129,7 +129,7 @@ export const FREE_TOOLS: Tool[] = [
   {
     name: "find_companies",
     description:
-      "Find companies and save them. source: 'search' (any description: 'seed-stage fintech startups in Berlin'), 'yc' (Y Combinator's directory: query words, batch like 'W25', location, hiring, min_team/max_team), 'jobs' (companies hiring a role right now on public job boards: role, location — hiring for a role is a reason to reach out), 'osm' (local businesses with a website from OpenStreetMap: category like dentist/roofer/law firm/gym or an OSM tag, area like 'Austin, Texas'). Then research_company each to learn more.",
+      "Find companies and save them. source: 'search' (any description: 'seed-stage fintech startups in Berlin'; never saves news sites or directories, reads 'top 20 ...' lists and directories in the results for the companies they link to, searches again past 20 when limit is higher), 'yc' (Y Combinator's directory: query words, batch like 'W25', location, hiring, min_team/max_team), 'jobs' (companies hiring a role right now on public job boards: role, location — hiring for a role is a reason to reach out), 'osm' (local businesses from OpenStreetMap: category like dentist/roofer/law firm/gym or an OSM tag, area like 'Austin, Texas'; places with only a phone or a Facebook page are kept as domain osm:<type>/<id> with no_website: true, and coverage says how many have a site, phone or email; OSM misses many businesses, so tell the user it isn't a full list). Then research_company each to learn more.",
     schema: obj(
       {
         source: { type: "string", enum: ["search", "yc", "jobs", "osm"] },
@@ -151,7 +151,7 @@ export const FREE_TOOLS: Tool[] = [
   {
     name: "research_company",
     description:
-      "Reads a company's own website (home + about/team/contact/careers pages, no model): name, description, emails and phones on the site, social profiles (incl. LinkedIn/X profiles of people), and buying signals: tech used, online booking or not, Meta pixel / Google Ads tag (they pay for ads), contact form, open roles from their job board, copyright year (site freshness). Returns the people pages' text: pick out names and titles, then save_leads.",
+      "Reads a company's own website (home + about/team/contact/careers pages, no model): name, description, emails and phones on the site, social profiles (incl. LinkedIn/X profiles of people), and buying signals: tech_uses (tools whose scripts run on the site: safe to say they use it) and tech_mentions (only named in the text: never say they use it), online booking or not, Meta pixel / Google Ads tag (they pay for ads), contact form, open roles from their job board, copyright year (site freshness). Returns the people pages' text: pick out names and titles, then save_leads.",
     schema: obj({ domain: str("Domain or website URL.") }, ["domain"]),
     run: (a) => researchCompany(String(a.domain)),
   },

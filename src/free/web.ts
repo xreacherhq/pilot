@@ -183,9 +183,21 @@ export const hostOf = (url: string): string => {
   }
 };
 
-/** Sites that are platforms, not a company's own: never a company domain. */
-export const PLATFORMS =
-  /(^|\.)(linkedin|x|twitter|facebook|instagram|youtube|tiktok|reddit|medium|github|wikipedia|crunchbase|yelp|glassdoor|indeed|google|apple|amazon|bloomberg|forbes|techcrunch|ycombinator|producthunt|pinterest|quora|tripadvisor|angel|wellfound|zoominfo|apollo|rocketreach|lusha|clutch|g2|capterra|trustpilot|yellowpages|bbb|mapquest|duckduckgo|bing|substack|notion|wix|squarespace|godaddy|shopify|greenhouse|lever|ashbyhq|workable)\.(com|co|org|io|net|site)$/;
+/** Sites that are platforms, publishers or directories, not a company's own: never a company domain. */
+export const PLATFORMS = new RegExp(
+  "(^|\\.)(" +
+    [
+      // social, search, site builders, job boards
+      "linkedin|x|twitter|facebook|fb|instagram|threads|youtube|tiktok|reddit|pinterest|quora|discord|telegram|t|whatsapp|linktr|linktree|beacons|bio|carrd|taplink",
+      "medium|substack|github|wikipedia|google|apple|amazon|bing|duckduckgo|yahoo|notion|wix|squarespace|godaddy|shopify",
+      "greenhouse|lever|ashbyhq|workable|indeed|glassdoor|monster|ziprecruiter|bit|tinyurl|bitly",
+      // company data and review directories
+      "crunchbase|ycombinator|producthunt|angel|wellfound|zoominfo|apollo|rocketreach|lusha|clutch|g2|capterra|getapp|softwareadvice|trustradius|trustpilot|sourceforge|alternativeto|saasworthy|betalist|f6s|tracxn|dealroom|pitchbook|cbinsights|owler|craft|growjo|getlatka|startupblink|seedtable|builtin|builtinnyc|builtinsf|goodfirms|designrush|sortlist|upcity|themanifest|topdevelopers|expertise|thumbtack|angi|houzz|homeadvisor|yelp|yellowpages|bbb|manta|mapquest|tripadvisor|foursquare|opencorporates|dnb|bizapedia|chamberofcommerce|europages|kompass",
+      // news and publishers
+      "bloomberg|forbes|techcrunch|businessinsider|insider|reuters|cnbc|cnn|wsj|nytimes|washingtonpost|theguardian|bbc|ft|economist|fortune|inc|entrepreneur|fastcompany|hbr|axios|venturebeat|wired|theverge|engadget|zdnet|cnet|pcmag|techradar|thenextweb|siliconangle|geekwire|sifted|eu-startups|tech|startups|tech-eu|uktech|techfundingnews|finextra|fintechfutures|businesswire|prnewswire|globenewswire|einpresswire|accesswire|benzinga|marketwatch|investopedia|statista|hubspot|semrush|ahrefs",
+    ].join("|") +
+    ")\\.(com|co|org|io|net|site|eu|me|ly|so|link|page|ee|info|news|co\\.uk|com\\.au)$",
+);
 
 const MAX_CHARS = 40_000;
 
