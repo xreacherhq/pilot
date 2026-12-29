@@ -29,7 +29,8 @@ jobs:
       - run: npm test
       - run: curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.24.0/gitleaks_8.24.0_linux_x64.tar.gz | tar -xz -C "$RUNNER_TEMP" gitleaks
       - run: PATH="$RUNNER_TEMP:$PATH" npm run secrets
-      - run: npm publish --provenance --access public --ignore-scripts
+      # Skipped when this version is already on npm (a re-run of the tag).
+      - run: npm view "xreacher@$(node -p "require('./package.json').version")" version | grep -q . || npm publish --provenance --access public --ignore-scripts
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       # The official MCP Registry (registry.modelcontextprotocol.io): signed in as this repo, by GitHub.
@@ -38,7 +39,7 @@ jobs:
           v=$(node -p "require('./package.json').version")
           node -e 'const f="server.json",s=JSON.parse(require("fs").readFileSync(f));s.version=s.packages[0].version=process.argv[1];require("fs").writeFileSync(f,JSON.stringify(s,null,2))' "$v"
           curl -sL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
-          ./mcp-publisher wait-for-npm server.json   # npm takes a few minutes to show a new version
+          ./mcp-publisher wait-for-npm --timeout 45m server.json   # npm takes a few minutes to show a new version
           ./mcp-publisher login github-oidc
           ./mcp-publisher publish server.json
       - run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
