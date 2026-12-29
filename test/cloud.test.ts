@@ -210,6 +210,24 @@ describe("the cloud as Pi's model", () => {
     expect(textOfMessage(message)).toBe("Working. Done.");
   });
 
+  it("sends a message again when Pilot was restarting and it never got in", async () => {
+    const sent: any[] = [];
+    const api = {
+      async turn(req: any) {
+        sent.push(req);
+        if (sent.length < 3) throw Object.assign(new Error("Pilot is restarting. Try again in a moment."), { status: 503 });
+        return (async function* (): AsyncGenerator<CloudEvent> {
+          yield { type: "text", delta: "Here." };
+          yield { type: "done", conversationId: "t4" };
+        })();
+      },
+    } as unknown as CloudApi;
+    const { message } = await run(cloudStream(new CloudDriver(api, undefined), async () => {}), [user("Go")]);
+    expect(sent).toEqual(Array(3).fill({ message: "Go", newThread: true, bridge: undefined }));
+    expect(message.stopReason).toBe("stop");
+    expect(textOfMessage(message)).toBe("Here.");
+  });
+
   it("says so when a first turn dies before its chat is known (nothing to carry on in)", async () => {
     const api = {
       async turn() {

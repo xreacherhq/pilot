@@ -52,6 +52,8 @@ export class CloudDriver {
   private events: AsyncGenerator<CloudEvent> | null = null;
   private abort: AbortController | null = null;
   private waiting: Waiting | null = null;
+  /** The request that never got in (Pilot was restarting): resume() sends it again. */
+  unsent: TurnRequest | null = null;
   /** Messages sent to the running turn (steer) that it has not read yet. */
   private unread = new Map<string, string>();
   /** What the turn never read, when it ends: sent as the next message. */
@@ -114,9 +116,9 @@ export class CloudDriver {
     this.waiting = w;
   }
 
-  /** Carry on with the turn that was cut: a turn with no message, in the same chat. */
+  /** Carry on with the turn that was cut (a turn with no message, in the same chat), or send again what never got in. */
   resume(): Promise<AsyncGenerator<CloudEvent>> {
-    return this.start({});
+    return this.start(this.unsent ?? {});
   }
 
   /** The turn ended (or was given up): nothing streams any more. */
@@ -130,7 +132,9 @@ export class CloudDriver {
     this.close();
     this.abort = new AbortController();
     const chat = this.conversationId ? { conversationId: this.conversationId } : this.newThread ? { newThread: true } : {};
+    this.unsent = req;
     this.events = await this.api.turn({ ...req, ...chat, bridge: this.bridge }, this.abort.signal);
+    this.unsent = null;
     return this.events;
   }
 }
@@ -219,7 +223,7 @@ export function cloudStream(driver: CloudDriver, sleep: (ms: number, signal?: Ab
       try {
         // Esc in Pi ends the turn in the cloud too (it sees the stream close).
         options?.signal?.addEventListener("abort", () => driver.close(), { once: true });
-        let events = await driver.next(context);
+        let events: AsyncGenerator<CloudEvent> | null = null;
         stream.push({ type: "start", partial: output });
         const w = writer(stream, output);
         let ask: Extract<CloudEvent, { type: "ask" }> | undefined;
@@ -232,6 +236,7 @@ export function cloudStream(driver: CloudDriver, sleep: (ms: number, signal?: Ab
           let finished = false;
           let failed = false;
           try {
+            events ??= await driver.next(context);
             // Read by hand: leaving a for-await would close the stream, and a bridge call reads on later.
             for (;;) {
               const { value: e, done } = await events.next();
@@ -269,13 +274,13 @@ export function cloudStream(driver: CloudDriver, sleep: (ms: number, signal?: Ab
             if (stopped() || !wentAway(error)) throw error;
             again = RESUME_WAITS_MS[0];
           }
-          // Carrying on needs the chat: a first turn that died before naming it can't be continued.
-          if (bridged || again === null || ask || confirm || stopped() || resumes >= MAX_RESUMES || !driver.conversationId) {
+          // Carrying on needs the chat: a first turn that died before naming it can't be continued. One that never got in is sent again.
+          if (bridged || again === null || ask || confirm || stopped() || resumes >= MAX_RESUMES || !(driver.conversationId || driver.unsent)) {
             if (again !== null && !bridged && !ask && !confirm && !finished && !stopped())
               throw new Error("The connection to Pilot dropped (it may have restarted). Send your message again.");
             break;
           }
-          w.step("› Carrying on");
+          w.step(driver.unsent ? "› Pilot is restarting: your message goes in as soon as it is back" : "› Carrying on");
           let next: AsyncGenerator<CloudEvent> | null = null;
           for (let attempt = 0; !next && !stopped(); attempt++) {
             await sleep(attempt ? RESUME_WAITS_MS[Math.min(attempt, RESUME_WAITS_MS.length - 1)] : again, options?.signal);
