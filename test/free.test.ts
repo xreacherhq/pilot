@@ -245,6 +245,7 @@ describe("tech: uses vs mentions", () => {
     expect(s).toMatchObject({ tech_uses: ["Webflow", "HubSpot", "Intercom"], tech_mentions: ["Zendesk", "Klaviyo"] });
     expect(s.tech).toBeUndefined();
     expect(techIn("<p>We are a Salesforce partner and integrate with Marketo.</p>")).toEqual({ uses: [], mentions: ["Salesforce/Pardot", "Marketo"] });
+    expect(techIn("<p>Our crisp designs drift past every market segment.</p>").mentions).toEqual([]);
   });
 });
 
@@ -301,7 +302,9 @@ describe("find_companies search", () => {
     expect(log[0]).toBe("b2b saas");
     expect(log[1]).toBe("top b2b saas list");
     expect(log[2]).toContain("b2b saas -site:co0.com");
-    expect((await findCompanies({ source: "search", query: "b2b saas" }, fakeNet(() => page(20, 0)))).companies).toHaveLength(20);
+    const one: string[] = [];
+    expect((await findCompanies({ source: "search", query: "b2b saas" }, fakeNet(() => page(12, 0), {}, one))).companies).toHaveLength(12);
+    expect(one).toEqual(["b2b saas"]); // the usual 20 is one search
   });
 });
 

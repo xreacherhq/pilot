@@ -187,10 +187,15 @@ export async function searchCompanies(q: { query: string; limit?: number }, f: F
   };
   const looked = new Set<string>(); // list pages and platforms: left out of the next search
   const lists = new Set<string>();
+  const asked = new Set<string>();
   let read = 0;
-  for (let round = 0; round < 5 && out.length < limit; round++) {
+  // one search for the usual 20; more only when asked for more
+  for (let round = 0; round < (limit > 20 ? 5 : 1) && out.length < limit; round++) {
     const skip = [...seen, ...looked].slice(0, 12).map((d) => ` -site:${d}`).join("");
-    const results = await webSearch(round === 0 ? q.query : round === 1 ? `top ${q.query} list` : `${q.query}${skip}`, 20, f);
+    const query = round === 0 ? q.query : round === 1 ? `top ${q.query} list` : `${q.query}${skip}`;
+    if (asked.has(query)) break; // same search again would give the same results
+    asked.add(query);
+    const results = await webSearch(query, 20, f);
     const before = out.length + lists.size;
     const fresh: string[] = [];
     for (const r of results) {

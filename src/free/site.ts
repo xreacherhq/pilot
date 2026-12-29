@@ -47,7 +47,8 @@ export function techIn(html: string): { uses: string[]; mentions: string[] } {
   const uses = TECH.filter(([, host, tag]) => host.test(code) || !!tag?.test(html)).map(([n]) => n);
   const text = pageText(html, "text/html");
   const mentions = TECH.filter(([n]) => !uses.includes(n) && n !== "React/Next.js")
-    .filter(([n]) => n.split("/").some((w) => new RegExp(`\\b${w.replace(/\s+/g, "\\s*")}\\b`, "i").test(text)))
+    // case-sensitive: "Segment" or "Drift" the product, not "market segment" or "drift"
+    .filter(([n]) => n.split("/").some((w) => new RegExp(`\\b${w.replace(/\s+/g, "\\s*")}\\b`).test(text)))
     .map(([n]) => n);
   return { uses, mentions };
 }
