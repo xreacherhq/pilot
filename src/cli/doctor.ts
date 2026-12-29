@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
 import { openDb } from "../free/db.js";
-import { webSearch } from "../free/web.js";
+import { anyfetchBin, webSearch } from "../free/web.js";
 import { type Auth, configDir, defaultHost, readAuth } from "./auth.js";
 import { whoami } from "./commands.js";
 import { desktopConfig } from "./mcp.js";
@@ -13,7 +13,7 @@ import { type Build, thisBuild } from "./update.js";
 
 export type Check = { ok: boolean; line: string; fix?: string };
 
-const SEARCH_FIX = "inside xr, ask Pilot to set_key brave_api_key (free at api.search.brave.com) or serper_api_key (serper.dev), or run xr login (free)";
+const SEARCH_FIX = "the search engines refuse this IP address: run xr login (free; searches go through Xreacher), or inside xr ask Pilot to set_key serper_api_key (serper.dev, 2,500 free searches, no card)";
 
 export function nodeCheck(version = process.versions.node): Check {
   const [major, minor] = version.split(".").map(Number);
@@ -91,7 +91,7 @@ const quick = (f: typeof fetch, ms: number): typeof fetch => ((url: any, init: R
 export async function searchCheck(f: typeof fetch = fetch, ms = 6000): Promise<Check> {
   try {
     await webSearch("xreacher", 1, quick(f, ms));
-    return { ok: true, line: "Web search works" };
+    return { ok: true, line: anyfetchBin() ? "Web search works" : "Web search works (without anyfetch: it has no build for this platform, so blocked sites stay blocked)" };
   } catch {
     return { ok: false, line: "Web search is blocked or slow from this computer", fix: SEARCH_FIX };
   }

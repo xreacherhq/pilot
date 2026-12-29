@@ -15,7 +15,7 @@ Use this when the user says "set it up", "set up Pilot" or "find leads for my si
 - Call `setup_status` first.
 - **Offer:** read their site (`web_fetch`), ask 2-3 questions (who buys, the pain, proof, the call to action, sender name), then `save_offer`.
 - **Mailbox:** `add_mailbox`. Gmail and Google Workspace need an app password (myaccount.google.com/apppasswords). Microsoft 365 / Outlook: `connect_microsoft` with their own Azure app. Recommend a separate, warmed-up sending domain (`read_skill warmup-and-volume`).
-- **Optional keys** (`set_key`): `brave_api_key` or `serper_api_key` if searches get rate-limited; `reoon_api_key` (600 free checks a month) or a free Xreacher account (`xr login`: 500 email checks + 500 database leads a month); `booking_link` + `booking_api_key` (iClosed, Cal.com, Calendly) or `calendar_ics_url`; `default_timezone`.
+- **Optional keys** (`set_key`): `serper_api_key` (2,500 free searches, no card) if searches get blocked (search and web_fetch already use anyfetch, no key needed); `reoon_api_key` (600 free checks a month) or a free Xreacher account (`xr login`: 500 email checks + 500 database leads a month); `booking_link` + `booking_api_key` (iClosed, Cal.com, Calendly) or `calendar_ics_url`; `default_timezone`.
 - **First small campaign:** `find_companies` → `research_company` → `find_people` → `guess_email` + `verify_email` → `save_leads` → `queue_emails` for 10-20 people, then `outbox_status`. Get the user's yes on the copy before `queue_emails`.
 - Sending runs while their AI app (or `xr`) is open. `xr worker` in a terminal keeps it going.
 

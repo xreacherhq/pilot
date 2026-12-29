@@ -67,7 +67,7 @@ describe("xr doctor", () => {
     const up = (async () => new Response(page, { status: 200 })) as any;
     const down = (async () => Promise.reject(new Error("timeout"))) as any;
     expect((await searchCheck(up)).ok).toBe(true);
-    expect(await searchCheck(down)).toMatchObject({ ok: false, fix: expect.stringContaining("brave_api_key") });
+    expect(await searchCheck(down)).toMatchObject({ ok: false, fix: expect.stringContaining("serper_api_key") });
     expect((await hostCheck("https://xreacher.com", up)).line).toBe("xreacher.com is reachable");
     expect((await hostCheck("https://xreacher.com", (async () => new Response("", { status: 502 })) as any)).ok).toBe(false);
   });
