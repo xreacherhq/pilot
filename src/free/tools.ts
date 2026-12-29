@@ -311,7 +311,6 @@ export const FREE_TOOLS: Tool[] = [
   },
 ];
 
-/** Xreacher's own tools a signed-in free account reaches (the rest of Xreacher's tools are in its app). */
 /**
  * The Xreacher tools a signed-in xr mcp gets, with the names /api/mcp serves them under. data_api is the data
  * network (Google Maps businesses, funding rounds, job posts...), company_insights finds companies by the tech they
