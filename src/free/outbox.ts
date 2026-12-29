@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { all, get, getKey, run, setKey } from "./db.js";
+import { all, type Fact, get, getKey, json, run, setKey } from "./db.js";
 import { type Incoming, type Mailbox, mailbox, mailboxes, readInbox, sendMail, stripQuoted } from "./mail.js";
 
 /**
@@ -88,7 +88,38 @@ export const defaultTz = () => validTz(getKey("default_timezone")) ?? Intl.DateT
 
 // ---- queueing ----
 
-export type Step = { subject?: string; body: string; wait_days?: number; facts_used?: { fact: string; source?: string }[] };
+export type Step = { subject?: string; body: string; wait_days?: number; facts_used?: { fact: string; source?: string; source_url?: string }[] };
+
+// "just raised", "you're hiring", "your recent post": claims that are only true for a while.
+const TIMING = /\b(just (raised|closed|launched|announced|hired|posted|opened|released|shipped)|recently (raised|launched|announced|posted|hired|opened)|(you're|you are|they're|they are|is|are) (now )?hiring|your (recent|latest|new) (post|round|raise|launch|funding|article|video|episode)|you (just )?(posted|wrote|shared|announced|launched|raised))\b/i;
+
+const normUrl = (u: string) => u.trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/[?#].*$/, "").replace(/\/$/, "");
+
+/** The saved facts a used fact points to: same URL, or the same text (one inside the other). */
+function storedFor(u: { fact: string; source?: string; source_url?: string }, stored: Fact[]): Fact[] {
+  const url = u.source_url ?? u.source;
+  const text = String(u.fact ?? "").toLowerCase().trim();
+  return stored.filter((f) => {
+    if (url && f.source_url && normUrl(url) === normUrl(f.source_url)) return true;
+    const t = f.fact.toLowerCase();
+    return text.length >= 8 && (t.includes(text) || text.includes(t));
+  });
+}
+
+/** facts_used must point to facts saved on the lead or its company; a timing claim needs one seen in the last 30 days. */
+export function factProblems(st: Step, stored: Fact[], now = new Date()): string[] {
+  const out: string[] = [];
+  const matched = (st.facts_used ?? []).map((u) => {
+    const m = storedFor(u, stored);
+    if (!m.length) out.push(`fact "${String(u.fact).slice(0, 60)}" isn't in the saved research: save it on the lead first (save_leads facts, with its URL) or cut the claim`);
+    return m;
+  });
+  const timing = `${st.subject ?? ""}\n${st.body}`.match(TIMING);
+  const cutoff = new Date(now.getTime() - 30 * 86_400_000).toISOString().slice(0, 10);
+  if (timing && !matched.flat().some((f) => f.seen_at >= cutoff))
+    out.push(`"${timing[0]}" is a timing claim: it needs a fact seen in the last 30 days in facts_used; else cut it and use an honest generic line`);
+  return out;
+}
 
 /**
  * Queues a sequence for each person: step 1 at `start_at` (or now), each next step `wait_days`
@@ -122,8 +153,9 @@ export function queueSequences(a: {
       refused.push({ who, problems: ["already has emails queued (cancel_emails first to replace them)"] });
       continue;
     }
+    const stored = [...json<Fact[]>(p.facts, []), ...json<Fact[]>(get("SELECT facts FROM companies WHERE domain = ?", p.domain)?.facts, [])];
     const problems = s.steps.flatMap((st, i) =>
-      preSendCheck({ to, subject: st.subject ?? "", body: st.body, step: i + 1, email_status: p.email_status, person_status: p.status, allow_catch_all: a.allow_catch_all }).problems.map((x) => `step ${i + 1}: ${x}`),
+      [...preSendCheck({ to, subject: st.subject ?? "", body: st.body, step: i + 1, email_status: p.email_status, person_status: p.status, allow_catch_all: a.allow_catch_all }).problems, ...factProblems(st, stored)].map((x) => `step ${i + 1}: ${x}`),
     );
     if (!s.steps.length) problems.push("no steps");
     if (problems.length) {
@@ -139,7 +171,7 @@ export function queueSequences(a: {
       const subject = i === 0 ? subject1 : st.subject || (subject1 ? `Re: ${subject1.replace(/^re:\s*/i, "")}` : "");
       const r = run(
         "INSERT INTO outbox (person_id, mailbox, to_email, subject, body, campaign, step, first_id, send_at, checked_hash, facts) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-        p.id, box, to, subject, st.body, a.campaign ?? null, i + 1, firstId, at.toISOString(), textHash(subject, st.body), st.facts_used?.length ? JSON.stringify(st.facts_used) : null,
+        p.id, box, to, subject, st.body, a.campaign ?? null, i + 1, firstId, at.toISOString(), textHash(subject, st.body), st.facts_used?.length ? JSON.stringify(st.facts_used.map((u) => ({ ...u, seen_at: storedFor(u, stored)[0]?.seen_at }))) : null,
       );
       if (i === 0) firstId = Number(r.lastInsertRowid);
       queued++;

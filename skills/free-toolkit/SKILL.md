@@ -20,12 +20,12 @@ research_company reads the site and gives signals (no model): ads running (meta_
 
 ## 4. People and emails
 - People pages from research_company often list the team; else find_people (LinkedIn and X profiles via search). Aim for 1-2 people per company: the owner/founder in small companies, the head of the function in bigger ones.
-- guess_email gives likely addresses (pattern learned from the site), then verify_email. Send only to valid; catch_all only if the user accepts ~50% bounces; never guesses.
+- guess_email gives likely addresses (an address on the site, then its pattern, then common shapes), then verify_email (labels valid, catch_all, risky, guess). Send only to valid; catch_all only if the user accepts ~50% bounces; never guesses.
 
 ## 5. Sequences
 - 2-4 steps: a short first email (under ~120 words, one signal, one ask), follow-ups 3-5 days apart that add something new (a result, a resource, a different angle), a polite last one.
 - queue_emails runs the pre-send check, keeps to each mailbox's daily cap (new mailboxes: warm up and start at 10-20 a day; see warmup-and-volume) and the lead's working hours, and stops on a reply.
-- Fact-check each draft before queueing: every claim about the person must come from the research you saved (site, signals, notes, profile); cut what you can't source and pass the rest as facts_used. No "hope this finds you well", "I came across your profile", "quick question" openers or em dashes: the check refuses them.
+- Fact-check each draft before queueing: every claim about the person must come from the research you saved (site, signals, notes, profile); cut what you can't source and pass the rest as facts_used (each must match a saved fact; timing claims need one under 30 days old; no fact = an honest generic line). No "hope this finds you well", "I came across your profile", "quick question" openers or em dashes: the check refuses them.
 
 ## 6. Replies and booking
 check_replies regularly; answer real replies fast (answer_reply). When someone agrees to talk, offer two times from free_times in their time zone, then book_call. Opt-outs and bounces are handled automatically.
