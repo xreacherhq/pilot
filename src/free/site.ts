@@ -6,29 +6,51 @@ import { type Fetch, getJson, getText, hostOf, pageText } from "./web.js";
  * and buying signals from the HTML. Saves it on the company.
  */
 
-const TECH: [string, RegExp][] = [
-  ["Shopify", /cdn\.shopify\.com|myshopify\.com/i],
-  ["WordPress", /wp-content|wp-includes/i],
-  ["Webflow", /webflow\.(com|io)|data-wf-site/i],
-  ["Wix", /static\.wixstatic\.com|wix\.com/i],
-  ["Squarespace", /squarespace\.com|static1\.squarespace/i],
-  ["Framer", /framerusercontent|framer\.com\/m\//i],
-  ["HubSpot", /js\.hs-scripts\.com|hs-analytics|hubspot/i],
-  ["Salesforce/Pardot", /pardot|pi\.pardot\.com|salesforce\.com/i],
-  ["Marketo", /munchkin|marketo/i],
-  ["Intercom", /widget\.intercom\.io|intercomcdn/i],
-  ["Drift", /js\.driftt\.com|drift\.com/i],
-  ["Zendesk", /zdassets\.com|zendesk/i],
+/**
+ * Tools a site really runs: [name, hosts or code seen in its script/link/iframe/form tags and inline scripts, known markup].
+ * A name only written in the page text is a mention (a blog post on "HubSpot alternatives"), never a use.
+ */
+const TECH: [string, RegExp, RegExp?][] = [
+  ["Shopify", /cdn\.shopify\.com|\.myshopify\.com|Shopify\.theme/i],
+  ["WordPress", /\/wp-content\/|\/wp-includes\//i, /<meta[^>]+generator[^>]+WordPress/i],
+  ["Webflow", /website-files\.com|webflow\.(com|io)\/(js|css)/i, /data-wf-(site|page)=/i],
+  ["Wix", /static\.wixstatic\.com|static\.parastorage\.com/i, /<meta[^>]+generator[^>]+Wix/i],
+  ["Squarespace", /(static1|assets)\.squarespace\.com/i],
+  ["Framer", /framerusercontent\.com|framer\.com\/m\//i, /<meta[^>]+generator[^>]+Framer/i],
+  ["HubSpot", /js\.hs-scripts\.com|js\.hs-analytics\.net|js\.hsforms\.net|js\.hs-banner\.com|js\.hscollectedforms\.net|js\.hubspot\.com/i],
+  ["Salesforce/Pardot", /pi\.pardot\.com|go\.pardot\.com|piAId\s*=/i],
+  ["Marketo", /munchkin\.marketo\.net|\.mktoweb\.com|\.marketo\.com\/js\//i],
+  ["Intercom", /widget\.intercom\.io|js\.intercomcdn\.com/i],
+  ["Drift", /js\.driftt\.com/i],
+  ["Zendesk", /static\.zdassets\.com|\.zendesk\.com\/embeddable/i],
   ["Crisp", /client\.crisp\.chat/i],
   ["Stripe", /js\.stripe\.com/i],
-  ["Segment", /cdn\.segment\.com/i],
-  ["Google Analytics", /googletagmanager\.com\/gtag|google-analytics\.com|gtag\(/i],
-  ["Google Tag Manager", /googletagmanager\.com\/gtm/i],
+  ["Segment", /cdn\.segment\.(com|io)/i],
+  ["Google Analytics", /googletagmanager\.com\/gtag|google-analytics\.com\/(analytics|ga)\.js|gtag\(/i],
+  ["Google Tag Manager", /googletagmanager\.com\/(gtm\.js|ns\.html)/i],
   ["Hotjar", /static\.hotjar\.com/i],
-  ["Klaviyo", /klaviyo/i],
-  ["Mailchimp", /chimpstatic|list-manage\.com/i],
-  ["React/Next.js", /__NEXT_DATA__|_next\/static/i],
+  ["Klaviyo", /static\.klaviyo\.com|klaviyo\.com\/(onsite|media)/i],
+  ["Mailchimp", /chimpstatic\.com|list-manage\.com/i],
+  ["React/Next.js", /\/_next\/static\/|__NEXT_DATA__/i],
 ];
+
+/** The page's code, not its words: script/link/iframe/form addresses plus inline scripts. */
+function codeIn(html: string): string {
+  const urls = [...html.matchAll(/<(?:script|link|iframe|form)\b[^>]*?\b(?:src|href|action)\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
+  const inline = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
+  return [...urls, ...inline].join("\n");
+}
+
+/** Tools the site runs (uses) and tools it only names in its text (mentions). */
+export function techIn(html: string): { uses: string[]; mentions: string[] } {
+  const code = codeIn(html);
+  const uses = TECH.filter(([, host, tag]) => host.test(code) || !!tag?.test(html)).map(([n]) => n);
+  const text = pageText(html, "text/html");
+  const mentions = TECH.filter(([n]) => !uses.includes(n) && n !== "React/Next.js")
+    .filter(([n]) => n.split("/").some((w) => new RegExp(`\\b${w.replace(/\s+/g, "\\s*")}\\b`, "i").test(text)))
+    .map(([n]) => n);
+  return { uses, mentions };
+}
 
 const BOOKING = /calendly\.com\/|cal\.com\/|iclosed\.io|savvycal\.com|acuityscheduling|squareup\.com\/appointments|booksy|fresha\.com|vagaro|zocdoc|opentable|resy\.com|setmore|simplybook|youcanbook\.me|hubspot\.com\/meetings|tidycal/i;
 const ATS = /(?:boards|job-boards)\.greenhouse\.io\/([a-z0-9_-]+)|jobs\.lever\.co\/([a-z0-9_-]+)|jobs\.ashbyhq\.com\/([a-z0-9_.-]+)|apply\.workable\.com\/([a-z0-9_-]+)/i;
@@ -76,8 +98,9 @@ export function socialsIn(links: string[]): Record<string, string[]> {
 /** Buying signals in a page's HTML (no model). */
 export function signalsIn(html: string, links: string[]): Signals {
   const s: Signals = {};
-  const tech = TECH.filter(([, re]) => re.test(html)).map(([n]) => n);
-  if (tech.length) s.tech = tech;
+  const tech = techIn(html);
+  if (tech.uses.length) s.tech_uses = tech.uses;
+  if (tech.mentions.length) s.tech_mentions = tech.mentions;
   const booking = links.find((l) => BOOKING.test(l)) ?? html.match(BOOKING)?.[0];
   s.online_booking = !!booking;
   if (booking) s.booking_tool = hostOf(booking) || booking;

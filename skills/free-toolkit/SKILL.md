@@ -11,12 +11,12 @@ save_offer with: what they sell, to whom (industry, size, role), the pain, proof
 ## 2. Companies: pick the source by the customer
 - **Startups / tech**: find_companies source yc (filter batch, hiring, team size) and source search ("seed-stage B2B SaaS in Berlin").
 - **Companies with a need right now**: source jobs with the role that signals the need (selling a sales tool → companies hiring "SDR"; recruiting help → hiring "recruiter"; marketing service → hiring "marketing manager").
-- **Local businesses** (dentists, roofers, gyms, law firms): source osm with category + city. Free and broad, but only places that listed a website on OpenStreetMap.
+- **Local businesses** (dentists, roofers, gyms, law firms): source osm with category + city. Free, but only places volunteers mapped (many are missing; say so). Places with only a phone or a Facebook page come back as osm:<type>/<id> with no_website: a good target for website or booking offers, reached by phone.
 - **Anything else**: source search with a precise description, then research_company on each result.
 - Bigger reach: Xreacher's lead databases (free account: 500 leads a month) search 1.9B+ people by title, company, country.
 
 ## 3. Research and signals
-research_company reads the site and gives signals (no model): ads running (meta_pixel, google_ads_tag), online_booking false (a booking tool's opening), open_roles and role_titles (growth, needs), tech (what they use: an integration angle or a competitor), contact_form, copyright_year (an old year = a stale site). Use one real signal in the first line of each email.
+research_company reads the site and gives signals (no model): ads running (meta_pixel, google_ads_tag), online_booking false (a booking tool's opening), open_roles and role_titles (growth, needs), tech_uses (tools whose scripts run on the site: an integration angle or a competitor; tech_mentions are only named in the text, never "you use X"), contact_form, copyright_year (an old year = a stale site). Use one real signal in the first line of each email.
 
 ## 4. People and emails
 - People pages from research_company often list the team; else find_people (LinkedIn and X profiles via search). Aim for 1-2 people per company: the owner/founder in small companies, the head of the function in bigger ones.

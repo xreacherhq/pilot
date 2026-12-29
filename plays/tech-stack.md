@@ -8,7 +8,7 @@ needs: free
 ---
 1. Find candidates: {{tool}}'s public customer, showcase or partner pages (web_search, web_fetch), find_companies with source `search` and "companies using {{tool}}" plus the ICP's market, and web_search for the tool's visible footprint (for example "powered by {{tool}}").
 2. Dedupe: skip any domain list_leads already has.
-3. research_company each one and check `tech` for {{tool}}. Keep it only if {{tool}} is really on the site and the company fits the saved offer and ICP. Write one line why.
+3. research_company each one and check `tech_uses` for {{tool}} (`tech_mentions` only means the site names it, not that they use it). Keep it only if {{tool}} is in tech_uses and the company fits the saved offer and ICP. Write one line why.
 4. find_people for the person who owns that tool (the team that uses it, or the founder). guess_email, verify_email. Keep only valid addresses.
 5. save_leads into the list `tech-stack {{tool}}`, with `source` = "tech-stack: <the page where {{tool}} was seen>" and the fit line in `notes`.
 6. Write each opener from the tool. Example: "Noticed [company] runs on {{tool}}. We plug into it and [result], with no change to how your team works."
