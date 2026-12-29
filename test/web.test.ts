@@ -53,7 +53,7 @@ describe("web search and fetch with anyfetch", () => {
   it("searches with anyfetch before DuckDuckGo", async () => {
     answers.push(JSON.stringify({ results: [{ title: "Acme", url: "https://acme.com", snippet: "widgets" }, { title: "no url" }] }));
     expect(await webSearch('"acme" site:acme.com', 5, refused)).toEqual([{ title: "Acme", url: "https://acme.com", snippet: "widgets" }]);
-    expect(calls[0]).toEqual(["search", '"acme" site:acme.com']);
+    expect(calls[0]).toEqual(["search", "--", '"acme" site:acme.com']);
   });
 
   it("falls back to DuckDuckGo when anyfetch is refused or missing", async () => {

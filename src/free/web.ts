@@ -135,7 +135,8 @@ export async function webSearch(query: string, count = 10, f: Fetch = fetch): Pr
   // anyfetch from this computer. An empty list is checked against DuckDuckGo before it counts.
   let empty = false;
   try {
-    const j = await anyfetch(["search", query], 20_000);
+    // "--": a query that starts with "-" (like -jobs) is the query, not an option.
+    const j = await anyfetch(["search", "--", query], 20_000);
     const results: Result[] = (j?.results ?? []).filter((r: any) => r?.url).map((r: any) => ({ title: r.title || "", url: r.url, snippet: r.snippet || "" }));
     if (results.length) return results.slice(0, n);
     empty = true;
